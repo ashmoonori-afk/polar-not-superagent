@@ -164,7 +164,10 @@ Put this in the onboarding prompt and follow it on the lead side too.
 - When `link.mjs send` prints `MBX_UNCONFIRMED` (exit 2), the line may or
   may not have arrived. Do not resend blindly: check the inbox log or ask the
   agent about the id, then resend with `send --id <id>` so a line that did
-  arrive is not acted on twice.
+  arrive is not acted on twice. A resend repeats every part of a split
+  message; the agent keeps one copy of each `[k/n]` under one id.
+- The agent resends a failed answer unchanged, so the same answer line can
+  reach the lead twice: it is one answer, not two results.
 - The agent answers each instruction with:
   - `ack <short summary>` when it picks it up,
   - `done <result>` when finished,
