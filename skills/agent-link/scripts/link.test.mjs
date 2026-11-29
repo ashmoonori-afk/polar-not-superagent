@@ -217,6 +217,17 @@ for (const [side, token, box] of [
       expect(readCursor().ts).toBe(at(250).ts);
     });
 
+    test("a gap that cuts inside one second names that second as possibly missing", async () => {
+      g.boxes[box].push(at(0, "seen"));
+      for (let i = 1; i <= 201; i++) g.boxes[box].push(at(1, `s${i}`));
+      writeCursor(at(0).ts, 1);
+      const r = await link(["poll"], env({ MBX_TOKEN: token }));
+      expect(r.code).toBe(1);
+      // The gateway kept s2..s201, all at second 1, so s1 at second 1 is the line that went missing.
+      expect(msgLines(r.out)).not.toContain(`MBX_MSG ${at(1).ts} s1`);
+      expect(r.out).toMatch(new RegExp(`^MBX_GAP .* up to and including ${at(1).ts} `, "m"));
+    });
+
     test("an outage neither loses nor repeats lines", async () => {
       g.boxes[box].push(at(0, "seen"));
       writeCursor(at(0).ts, 1);

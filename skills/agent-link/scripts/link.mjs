@@ -167,11 +167,12 @@ async function poll() {
   }
   if (cur.err) console.log(`${tag}_OK ${isoSeconds(new Date())} gateway reachable again`);
   const { fresh, cursor } = advance(cur, msgs);
-  // The gateway returns only the newest READ_LIMIT matches, so a full read may have dropped older ones.
+  // The gateway returns only the newest READ_LIMIT matches, so a full read may have dropped older ones,
+  // including lines in the same second as the oldest line it returned.
   const gap = msgs.length >= READ_LIMIT;
   if (gap) {
     console.log(
-      `${tag}_GAP ${isoSeconds(new Date())} read hit the ${READ_LIMIT}-line limit; lines after ${since} and before ${msgs[0].ts} may be missing: read them from the box log on the gateway host`,
+      `${tag}_GAP ${isoSeconds(new Date())} read hit the ${READ_LIMIT}-line limit; lines after ${since} up to and including ${msgs[0].ts} may be missing: read them from the box log on the gateway host`,
     );
   }
   for (const m of fresh) console.log(`${tag}_MSG ${m.ts} ${m.text.replace(/\p{Cc}/gu, " ")}`);
