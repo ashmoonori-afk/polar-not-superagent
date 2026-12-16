@@ -32,6 +32,7 @@ def main() -> None:
     run.add_argument("--voice", default="F3", help="Supertonic voice, M1-M5 or F1-F5")
     run.add_argument("--whisper", default="small-q5_1", help="whisper.cpp model name")
     run.add_argument("--no-ear", action="store_true", help="wake on Whisper's text only (no Korean second ear)")
+    run.add_argument("--no-hud", action="store_true", help="no on-screen orb (macOS)")
     gen = sub.add_parser("fillers", help="re-make the filler clips with Supertonic")
     gen.add_argument("--voice", default="F3")
     sub.add_parser("probe", help="time the connected chat models and pick the fastest for the api brain")
@@ -57,6 +58,7 @@ def main() -> None:
     from .brain import ApiBrain, SessionBrain, keychain
     from .bridge import Bridge, spool_dir
     from .ear import KoreanEar
+    from .hud import Hud
     from .loop import Whisper, run as run_loop
     from .probe import Model, key_for, picked
 
@@ -85,6 +87,7 @@ def main() -> None:
         tasks,
         (args.wake, owner),
         (args.input, args.output),
+        Hud(not args.no_hud),
         Path(args.task_note).expanduser().read_text(encoding="utf-8").strip() + " " if args.task_note else "",
     )
 
