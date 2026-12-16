@@ -84,6 +84,22 @@ On a MacBook Pro M1 with 8 GB (CPU, load average about 6 from other work), throu
 
 The first sentence is synthesized with 5 quality steps instead of 8 to start sooner; on this busy machine that synthesis still took 0.8-1.1 s. A hard task ("언년아, ... 오사카 가는 항공권 제일 싼 걸 찾아서 정리해 줘") reached the lead as `VOICE-TASK`, the finish time was spoken ("오후 12시 14분쯤 끝날 것 같아요."), and the lead's answer, sent back from another machine with `hc exec --on`, was spoken when it arrived.
 
+Ten fixed requests (5 casual, 5 factual), spoken by Supertonic `M1` after the wake word, one run each, api brain on DeepSeek ultrafast. Before: one JSON answer, no persona. After: streamed sentences, a persona file, six turns of memory, fresh facts handed off. Score 1-5 for correct, natural, short and in character, judged by the Claude model that built this (not blind). Load average during the runs 4-10.
+
+| Request | Before: first sound / score | After: first sound / score |
+|---|---|---|
+| 오늘 좀 피곤한데 뭐 하면 좋을까? | 3.26 s / 4 | 2.65 s / 5 |
+| 점심 뭐 먹을지 하나 골라 줘 | 2.41 s / 4 | 2.36 s / 4 |
+| 재밌는 얘기 하나 해 줘 | 3.61 s / 2 (no joke) | 2.47 s / 3 |
+| 나 오늘 칭찬 좀 해 줘 | 3.38 s / 4 | 2.50 s / 3 |
+| 주말에 뭐 하고 놀까? | 3.21 s / 4 | 1.77 s / 5 |
+| 오늘 무슨 요일이야? | 1.82 s / 5 | 2.08 s / 5 |
+| 십칠 곱하기 이십삼은? | 2.38 s / 5 | 2.03 s / 5 |
+| 대한민국 수도가 어디야? | 2.64 s / 5 | wake word missed |
+| 지금 서울 날씨 어때? (handed off) | 2.33 s / 5 | 3.35 s / 5 |
+| 비트코인 지금 얼마야? (handed off) | 2.69 s / 5 | 2.03 s / 5 |
+| **Median first sound / mean score** | **2.67 s / 4.3** | **2.36 s / 4.4** |
+
 Wake word, on Whisper's transcripts of the same synthetic voices (see `tests/test_wake_brain.py`):
 
 | Spoken | Opened a turn |
