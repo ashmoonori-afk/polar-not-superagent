@@ -5,7 +5,7 @@
 One turn:
 
 1. The loop always listens. When an utterance opens with the wake word ("노바, 지금 몇 시야?", or the bare call "노바야" and then the request), it is yours; everything else is dropped without being logged. Recording stops after 0.8 s of quiet.
-2. Whisper `small` (whisper.cpp, quantized `small-q5_1`, CPU) writes down what you said.
+2. Whisper `small` (whisper.cpp, quantized `small-q5_1`, CPU) writes down what you said. When its text does not open with the wake word, a second ear, sherpa-onnx's Korean streaming zipformer (about 140 MB, downloaded once), hears the same utterance again: Whisper often turns a Korean name into a greeting ("언년아" as 안녕하), which the second ear hears as 언니나. `--no-ear` turns it off.
 3. The brain answers (see [Who answers](#who-answers)).
 4. If the answer takes longer than 0.7 s, one pre-recorded filler plays: "음..", "잠시만요", "아하.." or "그러니까..", picked at random, never the same one twice in a row.
 5. Supertonic 3 reads the answer sentence by sentence: the first sentence plays as soon as it is synthesized, and the next one is synthesized while the previous one plays.
@@ -100,13 +100,14 @@ Ten fixed requests (5 casual, 5 factual), spoken by Supertonic `M1` after the wa
 | 비트코인 지금 얼마야? (handed off) | 2.69 s / 5 | 2.03 s / 5 |
 | **Median first sound / mean score** | **2.67 s / 4.3** | **2.36 s / 4.4** |
 
-Wake word, on Whisper's transcripts of the same synthetic voices (see `tests/test_wake_brain.py`):
+Wake word, on a fixed set of Supertonic voices: 30 bare calls (10 voices, "언년아.", "언년이.", "언년아!"), 10 calls with a request, 30 near words ("언니야", "안녕", "안녕하세요", "연년생", "어떤 거야?", 6 voices) and 14.4 minutes of synthetic background talk (TV news, cooking shows, family chat, full of 언니, 안녕, 연년생, 언제나; 112 utterances):
 
-| Spoken | Opened a turn |
-|---|---|
-| "언년아/언년이, 지금 몇 시야?" and "언년아 내일 날씨 어때?", 4 voices | 11 of 12; live 10 of 10 |
-| near words: "언니야", "안녕", "연년생", "안녕하세요", "어떤 거야?" | 0 of 42 (false fires); live 0 of 4 |
-| the bare name alone, 6 voices | 11 of 30; live 0 of 2 |
+| | Whisper text only | Whisper or the second ear |
+|---|---|---|
+| Bare name | 12 of 30 | **26 of 30** |
+| Name and request | 9 of 10 | **10 of 10** |
+| Near words (false wakes) | 0 of 30 | **0 of 30** |
+| Background talk (false wakes) | 0 of 112 | **0 of 112** |
 
 Model probe (`uv run python -m polar_voice probe`) on the same machine, 3 runs each, median:
 
@@ -126,6 +127,6 @@ Tests: `cd polar/voice && uv run python -m unittest discover -s tests`.
 
 ## Limits
 
-- The wake word is checked on Whisper's text, not by a trained detector. Korean names come back in many spellings ("언년아" as 언니어나, 언리원이 ...), so the check compares sounds, not letters, within one letter of the name or its calling form. A wake word with a request in the same breath works far better than the bare name, which Whisper often hears as a greeting.
+- The wake word is checked on what two recognizers wrote, not by a trained detector. Korean names come back in many spellings ("언년아" as 언니어나, 언리원이, 언니나 ...), so the check compares sounds, not letters, within one letter of the name or its calling form. The numbers above are synthetic voices; a real voice and room are still to be measured.
 - Barge-in is a loudness check, not a speaker check: any voice louder than the answer's echo stops playback.
 - Korean only, both ways.
