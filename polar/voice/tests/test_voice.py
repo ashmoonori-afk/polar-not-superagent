@@ -116,7 +116,7 @@ class Speaking(unittest.TestCase):
 
         mic = FakeMic([0] * 5 + [3000] * 15, player)
         barge = BargeIn(500, hold_s=0.2, learn_s=0.0)
-        interrupted = speak("첫 번째 문장입니다. 두 번째 문장입니다.", synthesize, player, mic, barge)
+        interrupted = speak(["첫 번째 문장입니다.", "두 번째 문장입니다."], synthesize, player, mic, barge)
         gate.set()
         self.assertIsNotNone(interrupted)
         self.assertEqual(len(interrupted or []), 15)
@@ -126,7 +126,7 @@ class Speaking(unittest.TestCase):
     def test_answer_plays_to_the_end_without_interruption(self) -> None:
         player = Player(rate=44100)
         mic = FakeMic([0] * 400, player)
-        result = speak("짧은 답이에요. 두 번째 문장이에요.", lambda s, fast=False: np.ones(4410, np.float32), player, mic, BargeIn(500))
+        result = speak(["짧은 답이에요.", "두 번째 문장이에요."], lambda s, fast=False: np.ones(4410, np.float32), player, mic, BargeIn(500))
         self.assertIsNone(result)
         self.assertEqual(set(player.started), {"s0", "s1"})
 

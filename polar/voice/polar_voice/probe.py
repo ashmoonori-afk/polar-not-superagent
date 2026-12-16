@@ -86,10 +86,9 @@ def open_chat(url: str, key: str, body: dict[str, Any], timeout: float = 30) -> 
         return urllib.request.urlopen(post(url, key, plain), timeout=timeout)
 
 
-def events(m: Model, key: str) -> Iterator[dict[str, Any]]:
-    body = {"model": m.model, "messages": [{"role": "user", "content": PROMPT}], "max_tokens": 200, "stream": True,
-            "stream_options": {"include_usage": True}}
-    with open_chat(m.url, key, body) as response:
+def events(url: str, key: str, body: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """The server-sent events of one streamed chat completion."""
+    with open_chat(url, key, body) as response:
         for raw in response:
             line = raw.decode("utf-8").strip()
             if line.startswith("data:") and line[5:].strip() != "[DONE]":
@@ -98,10 +97,12 @@ def events(m: Model, key: str) -> Iterator[dict[str, Any]]:
 
 def measure(m: Model, key: str) -> dict[str, float | bool]:
     ttfts, rates, korean = [], [], True
+    body = {"model": m.model, "messages": [{"role": "user", "content": PROMPT}], "max_tokens": 200, "stream": True,
+            "stream_options": {"include_usage": True}}
     for _ in range(RUNS):
         start = time.monotonic()
         first, text, chunks, tokens = 0.0, "", 0, 0
-        for event in events(m, key):
+        for event in events(m.url, key, body):
             delta = ((event.get("choices") or [{}])[0].get("delta") or {}).get("content") or ""
             if delta:
                 first = first or time.monotonic()

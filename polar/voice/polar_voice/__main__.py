@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import shlex
+from pathlib import Path
 
 from . import fillers, tts
 
@@ -20,6 +21,7 @@ def main() -> None:
     run.add_argument("--send", default="dori send lead --text", help="session brain: command that messages it")
     run.add_argument("--tasks", help="api brain: command that hands a hard task to the lead (default: --send)")
     run.add_argument("--lead", default="the lead agent", help="api brain: the lead's name, as it is spoken")
+    run.add_argument("--persona", help="api brain: a text file describing who it is and how it talks")
     run.add_argument("--reply-via", default="", help="prefix the agent needs to run reply.sh here from elsewhere")
     run.add_argument("--api-model", help="api brain: provider/model to use instead of the probe's pick")
     run.add_argument("--api-url", help="with --api-model: its chat completions endpoint")
@@ -63,7 +65,8 @@ def main() -> None:
             models = [(Model(provider, model, args.api_url), keychain(args.api_key))]
         else:
             models = [(m, key) for m in picked() if (key := key_for(m.provider))]
-        brain = ApiBrain(models, args.wake, owner, args.lead)
+        persona = Path(args.persona).expanduser().read_text(encoding="utf-8").strip() if args.persona else ""
+        brain = ApiBrain(models, args.wake, owner, args.lead, persona)
         tasks = Bridge(shlex.split(args.tasks or args.send), spool_dir(), reply_via)
     else:
         brain = SessionBrain(Bridge(shlex.split(args.send), spool_dir(), reply_via))

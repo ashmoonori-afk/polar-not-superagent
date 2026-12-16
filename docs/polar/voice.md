@@ -44,6 +44,7 @@ launchd restarts it if it stops. The first start asks once for microphone access
 | `--tasks` | `--send` | api brain: command that hands a hard task to the lead |
 | `--reply-via` | none | prefix the agent needs to run `reply.sh` on this machine from another, e.g. `hc exec --on <this machine>` |
 | `--lead` | `the lead agent` | api brain: the lead's name as it is spoken ("리드에게 넘겼어요") |
+| `--persona` | none | api brain: a text file saying who it is and how it talks, added to its instructions |
 | `--api-model` | the probe's pick | api brain: `provider/model` to use instead, with `--api-url` (its chat completions endpoint) and `--api-key` (login Keychain item holding its key, `service/account`) |
 | `--input`, `--output` | system default | microphone and speaker, by name or index (`uv run python -m sounddevice` lists them) |
 | `--voice` | `F3` | Supertonic voice, `M1`-`M5` or `F1`-`F5` |
@@ -53,7 +54,7 @@ If Supertonic cannot load, answers are spoken with macOS `say -v Yuna` and the l
 
 ## Who answers
 
-**`api`**: a fast chat model answers small talk, the time, quick facts and advice itself, in one request with reasoning off (about 0.2 s on DeepSeek ultrafast). Anything that needs code, research, current information, booking, several steps, files, accounts, money, passwords, company matters or sending something to someone, it does not do: it hands the whole request to the lead with `--tasks`, says it passed it on, and the loop adds the expected finish time out loud ("오후 3시 10분쯤 끝날 것 같아요."). The lead gets:
+**`api`**: a fast chat model answers small talk, the date and time, simple math, advice and facts that do not change, in one streamed request with reasoning off. Its answer is spoken sentence by sentence as it streams in, so the first sentence plays before the model has finished. It gets the current date and time, the last six turns of the conversation, and, with `--persona`, a short text file saying who it is and how it talks. It never guesses what needs fresh or exact facts (news, weather, prices, schedules, opening hours) and never does real work (code, research, booking, several steps, files, accounts, money, passwords, company matters, sending something to someone): it says the part it can answer now, says it is passing the rest on, and ends its answer with a `TASK <minutes> | <request>` line. That line is not spoken: the loop hands the request to the lead with `--tasks` and says the expected finish time ("오후 3시 10분쯤 끝날 것 같아요."). The lead gets:
 
 ```text
 VOICE-TASK 3fa2c1: 다음 주 금요일 오사카 항공권 중 가장 싼 것을 찾아 정리하기
@@ -82,6 +83,22 @@ On a MacBook Pro M1 with 8 GB (CPU, load average about 6 from other work), throu
 | Cost per turn | about $0.0001 (usage cost $0.000095) | the session's own model use |
 
 The first sentence is synthesized with 5 quality steps instead of 8 to start sooner; on this busy machine that synthesis still took 0.8-1.1 s. A hard task ("언년아, ... 오사카 가는 항공권 제일 싼 걸 찾아서 정리해 줘") reached the lead as `VOICE-TASK`, the finish time was spoken ("오후 12시 14분쯤 끝날 것 같아요."), and the lead's answer, sent back from another machine with `hc exec --on`, was spoken when it arrived.
+
+Ten fixed requests (5 casual, 5 factual), spoken by Supertonic `M1` after the wake word, one run each, api brain on DeepSeek ultrafast. Before: one JSON answer, no persona. After: streamed sentences, a persona file, six turns of memory, fresh facts handed off. Score 1-5 for correct, natural, short and in character, judged by the Claude model that built this (not blind). Load average during the runs 4-10.
+
+| Request | Before: first sound / score | After: first sound / score |
+|---|---|---|
+| 오늘 좀 피곤한데 뭐 하면 좋을까? | 3.26 s / 4 | 2.65 s / 5 |
+| 점심 뭐 먹을지 하나 골라 줘 | 2.41 s / 4 | 2.36 s / 4 |
+| 재밌는 얘기 하나 해 줘 | 3.61 s / 2 (no joke) | 2.47 s / 3 |
+| 나 오늘 칭찬 좀 해 줘 | 3.38 s / 4 | 2.50 s / 3 |
+| 주말에 뭐 하고 놀까? | 3.21 s / 4 | 1.77 s / 5 |
+| 오늘 무슨 요일이야? | 1.82 s / 5 | 2.08 s / 5 |
+| 십칠 곱하기 이십삼은? | 2.38 s / 5 | 2.03 s / 5 |
+| 대한민국 수도가 어디야? | 2.64 s / 5 | wake word missed |
+| 지금 서울 날씨 어때? (handed off) | 2.33 s / 5 | 3.35 s / 5 |
+| 비트코인 지금 얼마야? (handed off) | 2.69 s / 5 | 2.03 s / 5 |
+| **Median first sound / mean score** | **2.67 s / 4.3** | **2.36 s / 4.4** |
 
 Wake word, on Whisper's transcripts of the same synthetic voices (see `tests/test_wake_brain.py`):
 
