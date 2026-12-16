@@ -46,6 +46,7 @@ launchd restarts it if it stops. The first start asks once for microphone access
 | `--lead` | `the lead agent` | api brain: the lead's name as it is spoken ("리드에게 넘겼어요") |
 | `--persona` | none | api brain: a text file saying who it is and how it talks, added to its instructions |
 | `--task-note` | none | api brain: a text file with what the lead does when a task is done (for example where to post the full result), added to every hand-off |
+| `--no-hud` | off | no on-screen orb (macOS) |
 | `--api-model` | the probe's pick | api brain: `provider/model` to use instead, with `--api-url` (its chat completions endpoint) and `--api-key` (login Keychain item holding its key, `service/account`) |
 | `--input`, `--output` | system default | microphone and speaker, by name or index (`uv run python -m sounddevice` lists them) |
 | `--voice` | `F3` | Supertonic voice, `M1`-`M5` or `F1`-`F5` |
@@ -73,6 +74,8 @@ When the answer comes back it is spoken at once ("아까 부탁하신 일 끝났
 - `polar/send.sh` for the hidden-terminal setup from [SETUP.md](../../SETUP.md).
 
 Both brains get answers back the same way: the message carries a turn id and the exact command to run, `reply.sh` writes the answer to `~/.polar/voice/reply-<turn>.txt` (folder: `$POLAR_VOICE_DIR`), and the loop speaks it. Nothing is read off a screen. A session that does not answer in 180 s ends the turn silently.
+
+On macOS a small orb (`hud.swift`, built once with `swiftc` into `.build/`) shows the turn at the bottom centre of the screen: blue while it listens (it grows with your voice), purple and pulsing while it thinks, green while it speaks (it follows the voice), with the newest words of the answer and, after a hand-off, the finish time. It ignores the mouse and never takes focus. It fades in over 200 ms (ease-out) when called and out over 150 ms (ease-in) 3 s after the turn; with Reduce Motion on it appears and leaves without movement. `--no-hud` turns it off; without a display or `swiftc` the voice runs without it.
 
 ## Measured
 
@@ -125,6 +128,8 @@ Subscription logins (Anthropic, ChatGPT) are not callable from outside omo and w
 Without `--api-model`, the api brain uses the probe's ranking from `~/.polar/voice/brain.json` (running the probe first when there is none) and falls back to the next model when one fails. The probe reads the models omo knows (`~/.omo/agent/models.json` and the models named in `~/.omo/omo.jsonc`) and their keys from `<PROVIDER>_API_KEY` or omo's `auth.json`; it never stores a key.
 
 The first version (push-to-talk, a stand-in agent) measured: filler 0.725 s, first answer sound 0.529 s after the answer arrived, barge-in stop 0.287 s, 790 MB while speaking (peak 832 MB). With faster-whisper `small` instead of whisper.cpp that process peaked at 1,196 MB, which is why whisper.cpp is used.
+
+Tried and not shipped (branch `voice-fast`): cutting the filler as soon as the answer is ready, splitting a long first sentence at a comma, and a stricter no-hand-off rule. Same ten requests, two interleaved pairs after the echo-and-ask change, 40 of 40 heard, load 4-7: median first sound 1.86 s before and 1.83 s after; casual requests 2.16 s to 1.87 s, factual ones 1.62 s to 1.77 s. Running the brain in its own thread had already taken most of the gain, so the result was too mixed to ship.
 
 Tests: `cd polar/voice && uv run python -m unittest discover -s tests`.
 

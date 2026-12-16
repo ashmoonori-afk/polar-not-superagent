@@ -19,6 +19,7 @@ from .audio import FRAME_S, BargeIn, Endpointer, Mic, Player, level
 from .brain import eta_phrase
 from .bridge import Bridge
 from .fillers import FillerPicker
+from .hud import Hud
 from .text import sentences
 from .wake import wake_command
 
@@ -65,19 +66,28 @@ def timing(**values: float | str) -> None:
           flush=True)
 
 
-def record(mic: Mic, endpointer: Endpointer, frames: list[np.ndarray]) -> list[np.ndarray]:
+def record(
+    mic: Mic, endpointer: Endpointer, frames: list[np.ndarray], meter: Callable[[float], None] | None = None
+) -> list[np.ndarray]:
     """Frames of one utterance; `frames` may already hold its start (the words that interrupted an answer)."""
     for block in frames:
         endpointer.feed(level(block))
     while True:
         block = mic.read(timeout=2.0)[1]
         frames.append(block)
+        if meter:
+            meter(level(block))
         if endpointer.feed(level(block)):
             return frames
 
 
 def speak(
-    lines: Iterable[str], synthesize: Callable[..., np.ndarray], player: Player, mic: Mic, barge: BargeIn
+    lines: Iterable[str],
+    synthesize: Callable[..., np.ndarray],
+    player: Player,
+    mic: Mic,
+    barge: BargeIn,
+    meter: Callable[[float], None] | None = None,
 ) -> list[np.ndarray] | None:
     """Plays sentences as they come (from a list, or from a brain still answering) while the next one is synthesized.
     Returns the interrupting frames when the owner talks over it (playback is already cut), or None at the end."""
@@ -103,6 +113,8 @@ def speak(
         except queue.Empty:
             continue
         preroll.append(block)
+        if meter:
+            meter(player.level)
         if barge.feed(level(block), stamp, player.level):
             cancel.set()
             quiet_at = player.clear()
@@ -132,6 +144,7 @@ def answer(
     arrived: Callable[[], None],
     handoff: Handoff,
     note: str = "",
+    noted: Callable[[str], None] = lambda _note: None,
 ) -> Iterator[str]:
     """The brain's sentences, then, when it handed the request to the lead, the finish time and its one question.
     The brain runs in its own thread, so the task leaves the moment the text is complete, not after it is spoken."""
@@ -156,6 +169,7 @@ def answer(
                     return
                 handoff.sent_at, handoff.question = time.monotonic(), question
                 print(f"TASK sent {handoff.turn}, eta {at:%H:%M}, question: {question or '-'}", flush=True)
+                noted(f"넘김 · {at:%H:%M} 완료 예정")
                 lines.put(f"{eta_phrase(at)} 끝날 것 같아요.")
                 if question:
                     lines.put(question)
@@ -181,6 +195,7 @@ def run(
     tasks: Bridge | None,
     names: tuple[str, str],
     devices: tuple[str | None, str | None],
+    hud: Hud,
     task_note: str = "",
 ) -> None:
     wake, owner = names
@@ -197,10 +212,15 @@ def run(
             def logged() -> Iterator[str]:
                 for line in lines:
                     spoken.append(line)
+                    hud.show("speaking", line)
                     yield line
 
-            interrupted = speak(logged(), synthesize, player, mic, BargeIn(talk * 2.0))
+            interrupted = speak(logged(), synthesize, player, mic, BargeIn(talk * 2.0), hud.level)
             print(f"SAY {' '.join(spoken)}", flush=True)
+            if interrupted:
+                hud.show("listening", "")
+            else:
+                hud.show("idle")
             return interrupted
 
         frames: list[np.ndarray] | None = None  # not None: the next words are for us without the wake word
@@ -219,7 +239,7 @@ def run(
                     frames = say([f"{hey}아까 부탁하신 일이 좀 오래 걸리고 있어요. 끝나는 대로 알려 드릴게요."])
             awake = frames is not None
             endpointer = Endpointer(talk)
-            frames = record(mic, endpointer, frames or [])
+            frames = record(mic, endpointer, frames or [], hud.level if awake else None)
             ended = time.monotonic()
             heard = stt(frames) if endpointer.heard else ""
             command = addressed(heard, frames, awake, wake, ear)
@@ -240,7 +260,9 @@ def run(
                 continue
             if not command:
                 frames = say([f"네, {owner}?" if owner else "네?"]) or []
+                hud.show("listening", "")
                 continue
+            hud.show("thinking", f"“{command}”")
             player.started.clear()
             delay = max(0.0, FILLER_AFTER_S - (time.monotonic() - ended))
             filler = threading.Timer(delay, lambda: player.add(clips[pick.next()], "filler"))
@@ -253,9 +275,13 @@ def run(
                     filler.cancel()
 
             handoff = Handoff()
-            frames = say(answer(brain, command, tasks, owner, arrived, handoff, task_note))
+            frames = say(
+                answer(brain, command, tasks, owner, arrived, handoff, task_note, lambda n: hud.show("speaking", note=n))
+            )
             if handoff.question and frames is None:
                 frames, asking = [], handoff.turn  # listen for his answer without the wake word
+            if asking:
+                hud.show("listening", "")
             answered = first[0] if first else time.monotonic()
             cost = float(getattr(brain, "last_cost", 0.0))
             values: dict[str, float | str] = {"answer_wait": answered - ended, "cost_usd": f"{cost:.6f}"}
