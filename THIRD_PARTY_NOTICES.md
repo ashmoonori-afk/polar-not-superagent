@@ -28,3 +28,13 @@ The skills in `skills/` other than `dori-mode` are not covered by the repository
 | ui-ux-guardrails | written here; rules adapted from [Apple's Human Interface Guidelines](https://developer.apple.com/design/human-interface-guidelines), each linked to its source page | - | Not affiliated with or endorsed by Apple. HIG text is not reproduced; per-page extraction notes are not included | - |
 | video-use | [browser-use/video-use](https://github.com/browser-use/video-use) | `43cfc56` | MIT, Copyright (c) 2026 Browser Use | Local mlx-whisper transcription by default (`helpers/transcribe.py`, `SKILL.md`, `pyproject.toml`); README, poster, banner, lockfile and the `manim-video` sub-skill left out |
 | writing | written here; `references/korean-review.md` from a review of [epoko77-ai/im-not-ai](https://github.com/epoko77-ai/im-not-ai) (MIT) | `b37e020` | no upstream code included | - |
+
+## Voice module
+
+`polar/voice/` was written here. Its models are downloaded at first run and are not part of this repository.
+
+| Component | Upstream | Version | Licence and copyright | Use in this copy |
+|---|---|---|---|---|
+| Voice loop design | [codeWithNitish01/OpenUltron](https://github.com/codeWithNitish01/OpenUltron) (`src/ultron/speech/voice_io.py`, `src/ultron/cli/_voice_chat.py`, `src/ultron/speech/_tts_discovery.py`), itself a derivative of [open-jarvis/OpenJarvis](https://github.com/open-jarvis/OpenJarvis) | `62a4d630` | [Apache-2.0](https://github.com/codeWithNitish01/OpenUltron/blob/62a4d630/LICENSE), Copyright 2026 Nitish; OpenJarvis Copyright The OpenJarvis Authors and contributors | Design reworked, no upstream code included: record-until-silence, sentence-chunked speech with prefetch and cancel, and backend fallback were rewritten around one open output stream, calibrated thresholds, barge-in, fillers and the agent bridge. OpenUltron's `voice_id.py` (speaker check) is not included |
+| Supertonic 3 | [Supertone/supertonic-3](https://huggingface.co/Supertone/supertonic-3) weights, [supertonic](https://pypi.org/project/supertonic/) Python package | weights `3cadd1e`, package `1.3.1` | Weights: [BigScience OpenRAIL-M](https://huggingface.co/Supertone/supertonic-3) (use-based restrictions in its Attachment A apply to every use); package and example code: MIT, Supertone Inc. | Speaks the answers. The four clips in `polar/voice/fillers/` are model output, made with voice `F3` |
+| Whisper | [ggml-org/whisper.cpp](https://github.com/ggml-org/whisper.cpp) through [absadiki/pywhispercpp](https://github.com/absadiki/pywhispercpp), OpenAI Whisper `small` weights quantized as `ggml-small-q5_1.bin` | package `>=1.5.1` | MIT (whisper.cpp, pywhispercpp, Whisper weights) | Korean transcription, on the CPU |
