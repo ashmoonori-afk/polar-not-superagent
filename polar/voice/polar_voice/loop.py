@@ -95,6 +95,19 @@ def speak(
     return None
 
 
+def addressed(
+    heard: str, frames: list[np.ndarray], awake: bool, wake: str, ear: Callable[[list[np.ndarray]], str] | None
+) -> str | None:
+    """The command in this utterance, or None when it is not for us. When Whisper's text does not open with the wake
+    word, the second ear hears the same frames again."""
+    if awake:
+        return heard
+    command = wake_command(heard, wake)
+    if command is None and heard and ear is not None:
+        command = wake_command(ear(frames), wake)
+    return command
+
+
 def answer(
     brain: Callable[[str], Iterator[str]], command: str, tasks: Bridge | None, owner: str, arrived: Callable[[], None]
 ) -> Iterator[str]:
@@ -167,10 +180,8 @@ def run(
             frames = record(mic, endpointer, frames or [])
             ended = time.monotonic()
             heard = stt(frames) if endpointer.heard else ""
+            command = addressed(heard, frames, awake, wake, ear)
             frames = None
-            command = heard if awake else wake_command(heard, wake)
-            if command is None and heard and ear is not None:  # Whisper missed the name: the second ear hears it again
-                command = wake_command(ear(frames), wake)
             if not heard or command is None:
                 continue
             last_call = ended
