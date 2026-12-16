@@ -7,7 +7,7 @@ import re
 import subprocess
 import sys
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import datetime
 
 from .bridge import Bridge
@@ -23,15 +23,23 @@ three short sentences, the answer first.
 Answer small talk, the date and time, simple math, advice and facts that do not change yourself.
 Never guess what needs fresh or exact facts (news, weather, prices, rates, schedules, opening hours, scores) or real
 work (code, research, booking, several steps, files, accounts, money, passwords, company matters, sending anything to
-anyone). Say the part you can answer now, tell {owner} you are passing the rest to {lead}, and end with one line:
-TASK <minutes> | <the whole request, restated so {lead} can act on it>
-<minutes> is an honest estimate for a capable agent. You never do those things yourself and never claim you did.
+anyone). For those, say in one or two short sentences that you understood (repeat the request briefly) and that
+{lead} starts on it now, like "다음 주 오사카 항공권 말씀이시죠? 잠시만요, 지금 찾아볼게요.", then end with one line:
+TASK <minutes> | <the whole request, restated so {lead} can act on it> | <one short question, or ->
+<minutes> is an honest estimate for a capable agent. The question is asked out loud after the finish time: ask about
+exactly one thing, the one that most changes what {lead} looks for (dates, budget, direct flights only, which one),
+answerable in a word or two, never a pleasantry;
+write - when nothing is unclear. You never do those things yourself and never claim you did.
 Hand off only what {owner} actually asked for. Do not offer extra work or hand off an offer he has not accepted;
-if a casual question has a good general answer, just give it."""
+if a casual question has a good general answer, just give it.{running}"""
+
+RUNNING = """
+Tasks {lead} is doing for {owner} now, with their last progress note; answer "how is it going" from these only:
+{lines}"""
 
 # The model is asked for its own line, but also writes it mid-line and without the bar: TASK anywhere ends the speech.
 _TASK = re.compile(r"TASK\b")
-_TASK_LINE = re.compile(r"TASK\s+(\d+)\s*\|?\s*(.+?)\s*$", re.S)
+_TASK_LINE = re.compile(r"TASK\s+(\d+)\s*\|?\s*(.+?)\s*(?:\|\s*(.*?)\s*)?$", re.S)
 
 
 def keychain(item: str) -> str:
@@ -45,12 +53,14 @@ def keychain(item: str) -> str:
     return found.stdout.strip()
 
 
-def split_task(text: str) -> tuple[str, str | None, int]:
-    """The spoken part, and the hand-off from a closing `TASK <minutes> | <request>` line if there is one."""
+def split_task(text: str) -> tuple[str, str | None, int, str]:
+    """The spoken part, and the hand-off from a closing `TASK <minutes> | <request> | <question>` line if there is one
+    (the question is "" when the model wrote - or nothing)."""
     found = _TASK_LINE.search(text)
     if not found:
-        return _TASK.split(text, 1)[0].strip(), None, 0
-    return text[: found.start()].strip(), found.group(2).strip(), int(found.group(1))
+        return _TASK.split(text, 1)[0].strip(), None, 0, ""
+    question = (found.group(3) or "").strip()
+    return text[: found.start()].strip(), found.group(2).strip(), int(found.group(1)), "" if question == "-" else question
 
 
 def clock(at: datetime) -> str:
@@ -68,19 +78,33 @@ class ApiBrain:
     complete, so speech starts before the answer ends. `models` are tried in order: the next one answers when one
     fails before saying anything. The last six turns ride along as memory."""
 
-    def __init__(self, models: list[tuple[Model, str]], name: str, owner: str, lead: str, persona: str = "") -> None:
+    def __init__(
+        self,
+        models: list[tuple[Model, str]],
+        name: str,
+        owner: str,
+        lead: str,
+        persona: str = "",
+        running: Callable[[], list[str]] = lambda: [],
+    ) -> None:
         self._models = models
         self._name, self._owner, self._lead, self._persona = name, owner or "the owner", lead, persona
+        self._running = running
+        self.question = ""
         self._history: deque[dict[str, str]] = deque(maxlen=12)
         self.task: str | None = None
         self.minutes = 0
         self.last_cost = 0.0
 
     def __call__(self, heard: str) -> Iterator[str]:
-        self.task, self.minutes, self.last_cost = None, 0, 0.0
+        self.task, self.minutes, self.last_cost, self.question = None, 0, 0.0, ""
         at = datetime.now().astimezone()
         now = f"{at:%Y-%m-%d %A}, {clock(at)} ({at:%H:%M %Z})"
-        system = PROMPT.format(name=self._name, owner=self._owner, lead=self._lead, now=now, persona=self._persona)
+        lines = self._running()
+        running = RUNNING.format(lead=self._lead, owner=self._owner, lines="\n".join(lines)) if lines else ""
+        system = PROMPT.format(
+            name=self._name, owner=self._owner, lead=self._lead, now=now, persona=self._persona, running=running
+        )
         body = {
             "messages": [{"role": "system", "content": system}, *self._history, {"role": "user", "content": heard}],
             "max_tokens": 400,
@@ -102,7 +126,7 @@ class ApiBrain:
                 print(f"ERROR brain {model.provider}/{model.model}: {e}", file=sys.stderr, flush=True)
                 if text or i == len(self._models) - 1:
                     raise
-        speech, self.task, self.minutes = split_task(text)
+        speech, self.task, self.minutes, self.question = split_task(text)
         yield from sentences(speech)[done:]
         self._history.extend([{"role": "user", "content": heard}, {"role": "assistant", "content": text}])
 
@@ -116,6 +140,7 @@ class SessionBrain:
         self.task: str | None = None
         self.minutes = 0
         self.last_cost = 0.0
+        self.question = ""
 
     def __call__(self, heard: str) -> Iterator[str]:
         turn = self._bridge.send("VOICE", heard, SESSION_HOW)

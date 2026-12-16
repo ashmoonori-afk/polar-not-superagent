@@ -9,6 +9,7 @@ import sys
 import threading
 import time
 from collections import deque
+from dataclasses import dataclass
 from collections.abc import Callable, Iterable, Iterator
 from datetime import datetime, timedelta
 
@@ -23,11 +24,26 @@ from .wake import wake_command
 
 FILLER_AFTER_S = 0.7
 PREROLL_S = 0.5
+LONG_TASK_S = 600.0  # a task still running after this gets one spoken 'taking longer'
 AWAY_S = 600.0  # no call for this long: a finished task waits for the next call instead of talking to an empty room
 TASK_HOW = (
-    "{owner} asked for this by voice and was told it would be done around {at}. Do it like any task; when it is done, "
-    "answer in a few short spoken Korean sentences."
+    "{owner} asked for this by voice and was told it would be done around {at}. Start now and do it like any task. "
+    "{asked}Leave a one-line progress note with {{status}} at each step, so the voice can tell him how it is going. "
+    "When it is done, {note}answer in a few short spoken Korean sentences."
 )
+ASKED = (
+    '{owner} was also asked out loud: "{question}". Do not wait for the answer: start with sensible defaults; if it '
+    "comes, it arrives as 'VOICE-TASK <id> follow-up: ...' and you adjust. "
+)
+
+
+@dataclass
+class Handoff:
+    """What one answer handed to the lead: the task's turn id, the question asked out loud, and when it left."""
+
+    turn: str = ""
+    question: str = ""
+    sent_at: float = 0.0
 
 
 class Whisper:
@@ -109,30 +125,50 @@ def addressed(
 
 
 def answer(
-    brain: Callable[[str], Iterator[str]], command: str, tasks: Bridge | None, owner: str, arrived: Callable[[], None]
+    brain: Callable[[str], Iterator[str]],
+    command: str,
+    tasks: Bridge | None,
+    owner: str,
+    arrived: Callable[[], None],
+    handoff: Handoff,
+    note: str = "",
 ) -> Iterator[str]:
-    """The brain's sentences, then the spoken finish time when it handed the request to the lead."""
-    try:
-        for line in brain(command):
-            arrived()
-            yield line
-    except Exception as e:  # network, quota, a bad answer: say so instead of going silent
-        print(f"ERROR brain: {e}", file=sys.stderr, flush=True)
+    """The brain's sentences, then, when it handed the request to the lead, the finish time and its one question.
+    The brain runs in its own thread, so the task leaves the moment the text is complete, not after it is spoken."""
+    lines: queue.Queue[str | None] = queue.Queue()
+
+    def think() -> None:
+        try:
+            for line in brain(command):
+                lines.put(line)
+            task = getattr(brain, "task", None)
+            if task and tasks is not None:
+                question = getattr(brain, "question", "")
+                at = datetime.now() + timedelta(minutes=max(1, int(getattr(brain, "minutes", 0))))
+                who = owner or "The owner"
+                asked = ASKED.format(owner=who, question=question) if question else ""
+                try:
+                    how = TASK_HOW.format(owner=who, at=at.strftime("%H:%M"), asked=asked, note=note)
+                    handoff.turn = tasks.send("VOICE-TASK", task, how)
+                except Exception as e:  # the lead is unreachable: tell him rather than promise a time
+                    print(f"ERROR task: {e}", file=sys.stderr, flush=True)
+                    lines.put("그 일은 지금 넘기지 못했어요. 잠시 뒤에 다시 말씀해 주세요.")
+                    return
+                handoff.sent_at, handoff.question = time.monotonic(), question
+                print(f"TASK sent {handoff.turn}, eta {at:%H:%M}, question: {question or '-'}", flush=True)
+                lines.put(f"{eta_phrase(at)} 끝날 것 같아요.")
+                if question:
+                    lines.put(question)
+        except Exception as e:  # network, quota, a bad answer: say so instead of going silent
+            print(f"ERROR brain: {e}", file=sys.stderr, flush=True)
+            lines.put("지금은 답을 가져오지 못했어요. 잠시 뒤에 다시 불러 주세요.")
+        finally:
+            lines.put(None)
+
+    threading.Thread(target=think, name="voice-brain", daemon=True).start()
+    while (line := lines.get()) is not None:
         arrived()
-        yield "지금은 답을 가져오지 못했어요. 잠시 뒤에 다시 불러 주세요."
-        return
-    task = getattr(brain, "task", None)
-    if not task or tasks is None:
-        return
-    at = datetime.now() + timedelta(minutes=max(1, int(getattr(brain, "minutes", 0))))
-    try:
-        tasks.send("VOICE-TASK", task, TASK_HOW.format(owner=owner or "The owner", at=at.strftime("%H:%M")))
-    except Exception as e:  # the lead is unreachable: tell him rather than promise a time
-        print(f"ERROR task: {e}", file=sys.stderr, flush=True)
-        yield "그 일은 지금 넘기지 못했어요. 잠시 뒤에 다시 말씀해 주세요."
-        return
-    print(f"TASK sent, eta {at:%H:%M}", flush=True)
-    yield f"{eta_phrase(at)} 끝날 것 같아요."
+        yield line
 
 
 def run(
@@ -145,6 +181,7 @@ def run(
     tasks: Bridge | None,
     names: tuple[str, str],
     devices: tuple[str | None, str | None],
+    task_note: str = "",
 ) -> None:
     wake, owner = names
     hey = f"{owner}, " if owner else ""
@@ -169,12 +206,17 @@ def run(
         frames: list[np.ndarray] | None = None  # not None: the next words are for us without the wake word
         last_call = -AWAY_S
         later: list[str] = []
+        asking = ""  # the task whose question was just asked: his next words are its follow-up
         while True:
-            for text in tasks.arrived() if tasks else []:
+            for text, revised in tasks.arrived() if tasks else []:
+                lead_in = "아까 부탁하신 일, 추가로 확인한 결과예요." if revised else "아까 부탁하신 일 끝났어요."
                 if frames is None and time.monotonic() - last_call < AWAY_S:
-                    frames = say(sentences(f"{hey}아까 부탁하신 일 끝났어요. {text}"))
+                    frames = say(sentences(f"{hey}{lead_in} {text}"))
                 else:
                     later.append(text)
+            for _request in tasks.overdue(LONG_TASK_S) if tasks else []:
+                if frames is None and time.monotonic() - last_call < AWAY_S:
+                    frames = say([f"{hey}아까 부탁하신 일이 좀 오래 걸리고 있어요. 끝나는 대로 알려 드릴게요."])
             awake = frames is not None
             endpointer = Endpointer(talk)
             frames = record(mic, endpointer, frames or [])
@@ -182,10 +224,16 @@ def run(
             heard = stt(frames) if endpointer.heard else ""
             command = addressed(heard, frames, awake, wake, ear)
             frames = None
+            question_for, asking = asking, ""  # silence after the question: the task goes on with its defaults
             if not heard or command is None:
                 continue
             last_call = ended
             print(f"HEARD {heard}", flush=True)
+            if question_for and tasks is not None and wake_command(heard, wake) is None:
+                tasks.follow(question_for, heard)
+                print(f"FOLLOW-UP {question_for}: {heard}", flush=True)
+                frames = say(["알겠어요, 그렇게 전할게요."])
+                continue
             while later and frames is None:
                 frames = say(sentences(f"아까 부탁하신 일 결과예요. {later.pop(0)}"))
             if frames is not None:
@@ -204,10 +252,15 @@ def run(
                     first.append(time.monotonic())
                     filler.cancel()
 
-            frames = say(answer(brain, command, tasks, owner, arrived))
+            handoff = Handoff()
+            frames = say(answer(brain, command, tasks, owner, arrived, handoff, task_note))
+            if handoff.question and frames is None:
+                frames, asking = [], handoff.turn  # listen for his answer without the wake word
             answered = first[0] if first else time.monotonic()
             cost = float(getattr(brain, "last_cost", 0.0))
             values: dict[str, float | str] = {"answer_wait": answered - ended, "cost_usd": f"{cost:.6f}"}
+            if handoff.sent_at:
+                values["task_start"] = handoff.sent_at - ended
             if "filler" in player.started:
                 values["filler_delay"] = player.started["filler"] - ended
             if "s0" in player.started:

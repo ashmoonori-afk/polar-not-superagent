@@ -22,6 +22,7 @@ def main() -> None:
     run.add_argument("--tasks", help="api brain: command that hands a hard task to the lead (default: --send)")
     run.add_argument("--lead", default="the lead agent", help="api brain: the lead's name, as it is spoken")
     run.add_argument("--persona", help="api brain: a text file describing who it is and how it talks")
+    run.add_argument("--task-note", help="api brain: a text file with what the lead does when a task is done")
     run.add_argument("--reply-via", default="", help="prefix the agent needs to run reply.sh here from elsewhere")
     run.add_argument("--api-model", help="api brain: provider/model to use instead of the probe's pick")
     run.add_argument("--api-url", help="with --api-model: its chat completions endpoint")
@@ -68,8 +69,8 @@ def main() -> None:
         else:
             models = [(m, key) for m in picked() if (key := key_for(m.provider))]
         persona = Path(args.persona).expanduser().read_text(encoding="utf-8").strip() if args.persona else ""
-        brain = ApiBrain(models, args.wake, owner, args.lead, persona)
         tasks = Bridge(shlex.split(args.tasks or args.send), spool_dir(), reply_via)
+        brain = ApiBrain(models, args.wake, owner, args.lead, persona, tasks.status)
     else:
         brain = SessionBrain(Bridge(shlex.split(args.send), spool_dir(), reply_via))
         tasks = None
@@ -84,6 +85,7 @@ def main() -> None:
         tasks,
         (args.wake, owner),
         (args.input, args.output),
+        Path(args.task_note).expanduser().read_text(encoding="utf-8").strip() + " " if args.task_note else "",
     )
 
 
