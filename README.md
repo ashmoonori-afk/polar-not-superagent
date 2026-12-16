@@ -36,7 +36,7 @@ Model roles, per-model context compaction, how omo builds each model's prompt, a
 
 ## Talk to your assistant in Korean
 
-[polar/voice/](polar/voice/) gives the assistant a Korean voice that runs on your own computer, free and offline after the first model download. Press Enter and talk: local Whisper writes down what you said, the assistant's session receives it as a message, a short pre-recorded filler ("음..", "잠시만요", "아하..", "그러니까..") covers the wait, and Supertonic 3 reads the answer aloud sentence by sentence. Talk over an answer and it stops and listens. Setup, how it plugs into the session and measured latency: [docs/polar/voice.md](docs/polar/voice.md).
+[polar/voice/](polar/voice/) gives the assistant a Korean voice on your own computer: call it by name and talk. Local Whisper writes down what you said, a fast chat model or the assistant's own session answers, hard tasks go to the lead with a spoken finish time, a short pre-recorded filler ("음..", "잠시만요", "아하..", "그러니까..") covers the wait, and Supertonic 3 reads the answer aloud sentence by sentence. Talk over an answer and it stops and listens. `polar/voice/launchd.sh install` keeps it running from login on macOS. Setup, how it plugs into the session and measured latency: [docs/polar/voice.md](docs/polar/voice.md).
 
 ## Skills
 

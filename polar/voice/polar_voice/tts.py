@@ -23,8 +23,9 @@ class Supertonic:
         self._style = self._tts.get_voice_style(voice_name=voice)
         self.rate = int(self._tts.sample_rate)
 
-    def __call__(self, text: str) -> np.ndarray:
-        wav, _duration = self._tts.synthesize(text, voice_style=self._style, lang="ko")
+    def __call__(self, text: str, fast: bool = False) -> np.ndarray:
+        # 5 steps instead of 8 nearly halves the time (1.13 s -> 0.63 s for a 3.9 s sentence): used for the first sentence.
+        wav, _duration = self._tts.synthesize(text, voice_style=self._style, lang="ko", total_steps=5 if fast else 8)
         return np.asarray(wav, dtype=np.float32).reshape(-1)
 
 
@@ -33,7 +34,7 @@ class Say:
 
     rate = SUPERTONIC_RATE
 
-    def __call__(self, text: str) -> np.ndarray:
+    def __call__(self, text: str, fast: bool = False) -> np.ndarray:
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "say.wav"
             subprocess.run(

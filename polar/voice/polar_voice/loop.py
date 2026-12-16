@@ -1,4 +1,5 @@
-"""One voice conversation with one agent session: listen, transcribe, ask, fill the wait, answer, stop when talked over."""
+"""Always listening: the wake word opens a turn, the brain answers it, hard tasks go to the lead with a spoken finish
+time, fillers cover the wait, and talking over an answer stops it."""
 
 from __future__ import annotations
 
@@ -9,16 +10,24 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from datetime import datetime, timedelta
 
 import numpy as np
 
 from .audio import FRAME_S, BargeIn, Endpointer, Mic, Player, level
+from .brain import Reply, eta_phrase
 from .bridge import Bridge
 from .fillers import FillerPicker
 from .text import sentences
+from .wake import wake_command
 
 FILLER_AFTER_S = 0.7
 PREROLL_S = 0.5
+AWAY_S = 600.0  # no call for this long: a finished task waits for the next call instead of talking to an empty room
+TASK_HOW = (
+    "{owner} asked for this by voice and was told it would be done around {at}. Do it like any task; when it is done, "
+    "answer in a few short spoken Korean sentences."
+)
 
 
 class Whisper:
@@ -35,8 +44,9 @@ class Whisper:
         return "".join(s.text for s in self._model.transcribe(audio, language="ko")).strip()
 
 
-def timing(**values: float) -> None:
-    print("TIMING " + " ".join(f"{k}={v:.3f}" for k, v in values.items()), flush=True)
+def timing(**values: float | str) -> None:
+    print("TIMING " + " ".join(f"{k}={v:.3f}" if isinstance(v, float) else f"{k}={v}" for k, v in values.items()),
+          flush=True)
 
 
 def record(mic: Mic, endpointer: Endpointer, frames: list[np.ndarray]) -> list[np.ndarray]:
@@ -51,7 +61,7 @@ def record(mic: Mic, endpointer: Endpointer, frames: list[np.ndarray]) -> list[n
 
 
 def speak(
-    text: str, synthesize: Callable[[str], np.ndarray], player: Player, mic: Mic, barge: BargeIn
+    text: str, synthesize: Callable[..., np.ndarray], player: Player, mic: Mic, barge: BargeIn
 ) -> list[np.ndarray] | None:
     """Plays the answer sentence by sentence while the next one is synthesized. Returns the interrupting frames
     when the owner talks over it (playback is already cut), or None when the answer played to the end."""
@@ -61,7 +71,7 @@ def speak(
     def produce() -> None:
         try:
             for i, sentence in enumerate(sentences(text)):
-                audio = synthesize(sentence)
+                audio = synthesize(sentence, fast=i == 0)
                 if cancel.is_set():
                     return
                 player.add(audio, f"s{i}")
@@ -77,7 +87,7 @@ def speak(
         except queue.Empty:
             continue
         preroll.append(block)
-        if barge.feed(level(block), stamp):
+        if barge.feed(level(block), stamp, player.level):
             cancel.set()
             quiet_at = player.clear()
             timing(bargein_stop=quiet_at - (barge.onset or stamp))
@@ -85,57 +95,93 @@ def speak(
     return None
 
 
+def ask(brain: Callable[[str], Reply], command: str) -> Reply:
+    try:
+        return brain(command)
+    except Exception as e:  # network, quota, a bad answer: say so instead of going silent
+        print(f"ERROR brain: {e}", file=sys.stderr, flush=True)
+        return Reply("지금은 답을 가져오지 못했어요. 잠시 뒤에 다시 불러 주세요.")
+
+
 def run(
-    synthesize: Callable[[str], np.ndarray],
+    synthesize: Callable[..., np.ndarray],
     rate: int,
     clips: dict[str, np.ndarray],
     stt: Whisper,
-    bridge: Bridge,
+    brain: Callable[[str], Reply],
+    tasks: Bridge | None,
+    names: tuple[str, str],
     devices: tuple[str | None, str | None],
 ) -> None:
+    wake, owner = names
+    hey = f"{owner}, " if owner else ""
     pick = FillerPicker(clips)
-    enter = threading.Event()
-
-    def read_enter() -> None:
-        for _line in sys.stdin:
-            enter.set()
-
-    threading.Thread(target=read_enter, name="voice-enter", daemon=True).start()
     with Mic(devices[0]) as mic, Player(rate, devices[1]) as player:
         room = mic.calibrate()
         talk = max(room * 3.0, 200.0)
-        print(f"READY room={room:.0f} talk>{talk:.0f}: press Enter, then talk", flush=True)
-        frames: list[np.ndarray] | None = None
+        print(f"READY room={room:.0f} talk>{talk:.0f}: say {wake}", flush=True)
+
+        def say(text: str) -> list[np.ndarray] | None:
+            print(f"SAY {text}", flush=True)
+            return speak(text, synthesize, player, mic, BargeIn(talk * 2.0))
+
+        frames: list[np.ndarray] | None = None  # not None: the next words are for us without the wake word
+        last_call = -AWAY_S
+        later: list[str] = []
         while True:
-            if frames is None:
-                enter.wait()
-                enter.clear()
-                mic.drain()
-                frames = []
+            for text in tasks.arrived() if tasks else []:
+                if frames is None and time.monotonic() - last_call < AWAY_S:
+                    frames = say(f"{hey}아까 부탁하신 일 끝났어요. {text}")
+                else:
+                    later.append(text)
+            awake = frames is not None
             endpointer = Endpointer(talk)
-            frames = record(mic, endpointer, frames)
+            frames = record(mic, endpointer, frames or [])
             ended = time.monotonic()
-            if not endpointer.heard:
-                frames = None
+            heard = stt(frames) if endpointer.heard else ""
+            frames = None
+            command = heard if awake else wake_command(heard, wake)
+            if not heard or command is None:
+                continue
+            last_call = ended
+            print(f"HEARD {heard}", flush=True)
+            while later and frames is None:
+                frames = say(f"아까 부탁하신 일 결과예요. {later.pop(0)}")
+            if frames is not None:
+                continue
+            if not command:
+                frames = say(f"네, {owner}?" if owner else "네?") or []
                 continue
             player.started.clear()
-            filler = threading.Timer(FILLER_AFTER_S, lambda: player.add(clips[pick.next()], "filler"))
+            delay = max(0.0, FILLER_AFTER_S - (time.monotonic() - ended))
+            filler = threading.Timer(delay, lambda: player.add(clips[pick.next()], "filler"))
             filler.start()
-            heard = stt(frames)
-            frames = None
-            print(f"HEARD {heard}", flush=True)
-            answer = bridge.ask(heard) if heard else None
+            reply = ask(brain, command)
             answered = time.monotonic()
             filler.cancel()
-            if not answer:
-                print("NO ANSWER", flush=True)
+            text = reply.say
+            if reply.task and tasks:
+                at = datetime.now() + timedelta(minutes=max(1, reply.minutes))
+                try:
+                    how = TASK_HOW.format(owner=owner or "The owner", at=at.strftime("%H:%M"))
+                    tasks.send("VOICE-TASK", reply.task, how)
+                    text = f"{text} {eta_phrase(at)} 끝날 것 같아요."
+                    print(f"TASK sent, eta {at:%H:%M}", flush=True)
+                except Exception as e:  # the lead is unreachable: tell him rather than promise a time
+                    print(f"ERROR task: {e}", file=sys.stderr, flush=True)
+                    text = "그 일은 지금 넘기지 못했어요. 잠시 뒤에 다시 말씀해 주세요."
+            if not text:
                 continue
-            frames = speak(answer, synthesize, player, mic, BargeIn(talk * 2.0))
-            values = {"agent_wait": answered - ended}
+            frames = say(text)
+            cost = float(getattr(brain, "last_cost", 0.0))
+            values: dict[str, float | str] = {"answer_wait": answered - ended, "cost_usd": f"{cost:.6f}"}
             if "filler" in player.started:
                 values["filler_delay"] = player.started["filler"] - ended
             if "s0" in player.started:
                 values["first_audio"] = player.started["s0"] - answered
+                values["reply_audio"] = player.started["s0"] - ended
             # ru_maxrss is bytes on macOS and KiB on Linux.
-            peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (1e6 if sys.platform == "darwin" else 1e3)
-            timing(**values, rss_peak_mb=peak)
+            values["rss_peak_mb"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / (
+                1e6 if sys.platform == "darwin" else 1e3
+            )
+            timing(**values)
