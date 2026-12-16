@@ -6,7 +6,10 @@ from datetime import datetime
 from pathlib import Path
 
 from polar_voice.audio import FRAME_S, BargeIn
+import numpy as np
+
 from polar_voice.brain import eta_phrase, split_task
+from polar_voice.loop import addressed
 from polar_voice.probe import Model, connected, key_for, rank
 from polar_voice.wake import wake_command
 
@@ -40,6 +43,27 @@ class Wake(unittest.TestCase):
         self.assertEqual(wake_command("언년아.", "언년이"), "")
         self.assertEqual(wake_command("노바야, 불 꺼 줘", "노바"), "불 꺼 줘")
         self.assertIsNone(wake_command("오늘 언년아 뭐 해?", "언년이"))
+
+
+class Addressed(unittest.TestCase):
+    def test_the_second_ear_hears_the_same_frames_when_whisper_missed_the_name(self) -> None:
+        frames = [np.zeros(320, np.int16)]
+        heard_by_ear: list[object] = []
+
+        def ear(f: list[np.ndarray]) -> str:
+            heard_by_ear.append(f)
+            return "언니나 지금 몇 시야"
+
+        self.assertEqual(addressed("안녕하. 지금 몇 시야?", frames, False, "언년이", ear), "지금 몇 시야")
+        self.assertEqual(heard_by_ear, [frames])
+
+    def test_whisper_hit_awake_and_no_ear_skip_the_second_ear(self) -> None:
+        def ear(_f: list[np.ndarray]) -> str:
+            raise AssertionError("the second ear should not run")
+
+        self.assertEqual(addressed("언년아 불 꺼 줘", [], False, "언년이", ear), "불 꺼 줘")
+        self.assertEqual(addressed("불 꺼 줘", [], True, "언년이", ear), "불 꺼 줘")
+        self.assertIsNone(addressed("안녕하세요", [], False, "언년이", None))
 
 
 class BrainReply(unittest.TestCase):
