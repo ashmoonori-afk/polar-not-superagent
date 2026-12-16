@@ -45,6 +45,7 @@ launchd restarts it if it stops. The first start asks once for microphone access
 | `--reply-via` | none | prefix the agent needs to run `reply.sh` on this machine from another, e.g. `hc exec --on <this machine>` |
 | `--lead` | `the lead agent` | api brain: the lead's name as it is spoken ("리드에게 넘겼어요") |
 | `--persona` | none | api brain: a text file saying who it is and how it talks, added to its instructions |
+| `--task-note` | none | api brain: a text file with what the lead does when a task is done (for example where to post the full result), added to every hand-off |
 | `--api-model` | the probe's pick | api brain: `provider/model` to use instead, with `--api-url` (its chat completions endpoint) and `--api-key` (login Keychain item holding its key, `service/account`) |
 | `--input`, `--output` | system default | microphone and speaker, by name or index (`uv run python -m sounddevice` lists them) |
 | `--voice` | `F3` | Supertonic voice, `M1`-`M5` or `F1`-`F5` |
@@ -57,11 +58,13 @@ If Supertonic cannot load, answers are spoken with macOS `say -v Yuna` and the l
 **`api`**: a fast chat model answers small talk, the date and time, simple math, advice and facts that do not change, in one streamed request with reasoning off. Its answer is spoken sentence by sentence as it streams in, so the first sentence plays before the model has finished. It gets the current date and time, the last six turns of the conversation, and, with `--persona`, a short text file saying who it is and how it talks. It never guesses what needs fresh or exact facts (news, weather, prices, schedules, opening hours) and never does real work (code, research, booking, several steps, files, accounts, money, passwords, company matters, sending something to someone): it says the part it can answer now, says it is passing the rest on, and ends its answer with a `TASK <minutes> | <request>` line. That line is not spoken: the loop hands the request to the lead with `--tasks` and says the expected finish time ("오후 3시 10분쯤 끝날 것 같아요."). The lead gets:
 
 ```text
-VOICE-TASK 3fa2c1: 다음 주 금요일 오사카 항공권 중 가장 싼 것을 찾아 정리하기
-(민수 님 asked for this by voice and was told it would be done around 15:10. Do it like any task; when it is done, answer in a few short spoken Korean sentences. Then run hc exec --on my-laptop /path/to/polar/voice/reply.sh 3fa2c1 '<your answer>' so it is read aloud.)
+VOICE-TASK 3fa2c1: 다음 주 서울-오사카 항공권 최저가 조회
+(민수 님 asked for this by voice and was told it would be done around 15:10. Start now and do it like any task. 민수 님 was also asked out loud: "직항편만 찾으실까요?". Do not wait for the answer: start with sensible defaults; if it comes, it arrives as 'VOICE-TASK <id> follow-up: ...' and you adjust. Leave a one-line progress note with hc exec --on my-laptop /path/to/polar/voice/reply.sh 3fa2c1 --status '<one short line>' at each step, so the voice can tell him how it is going. When it is done, answer in a few short spoken Korean sentences. Then run hc exec --on my-laptop /path/to/polar/voice/reply.sh 3fa2c1 '<your answer>' so it is read aloud.)
 ```
 
-When the answer comes back it is spoken at once ("아까 부탁하신 일 끝났어요. ..."), unless nobody has called for 10 minutes; then it waits and is spoken at the next call.
+Asking back while the work starts: for a task-type request the fast brain answers within about two seconds with an echo and a start ("다음 주 오사카 항공권 말씀이시죠? 잠시만요, 지금 찾아볼게요."), then the finish time, then one question that narrows the work ("직항편만 찾으실까요?"). The brain runs in its own thread, so the hand-off leaves the moment the model's text is complete, before the echo has been spoken. Right after the question the loop listens without the wake word: the answer goes to the running task as `VOICE-TASK <id> follow-up: ...`; silence leaves it on its defaults. While it runs, the lead leaves progress notes with `reply.sh <id> --status '...'`, and "어떻게 돼 가?" is answered from them. A task still running after 10 minutes gets one spoken "좀 오래 걸리고 있어요".
+
+When the answer comes back it is spoken at once ("아까 부탁하신 일 끝났어요. ..."), unless nobody has called for 10 minutes; then it waits and is spoken at the next call. A newer answer to the same task within 30 minutes (after a follow-up) is read as "추가로 확인한 결과예요".
 
 **`session`**: every request goes to an agent session with `--send`, which answers in its own voice and judgement. The voice loop does not open a new channel; it uses the command the harness already has for messaging a session:
 
