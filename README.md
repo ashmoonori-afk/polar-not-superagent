@@ -2,7 +2,7 @@
 
 Polar's fork of [sisyphuslabs/dori-superagent](https://github.com/sisyphuslabs/dori-superagent): not a new superagent, but a record of how one working agent harness uses Dori.
 
-This is a modified fork of upstream at `395149b`. The upstream README is preserved as [UPSTREAM-README.md](UPSTREAM-README.md), and the translated READMEs (German, Italian, Japanese, Chinese) are upstream's own. The fork adds this page, [SETUP.md](SETUP.md), the setup scripts in [polar/](polar/), the pages in [docs/polar/](docs/polar/), the examples in [examples/polar/](examples/polar/), the sixteen extra skills in [skills/](#skills) and the reference picture below. [SYNC-1116.md](SYNC-1116.md) records the full 57-commit review and staged delivery.
+This is a modified fork of upstream at `395149b`. The upstream README is preserved as [UPSTREAM-README.md](UPSTREAM-README.md), and the translated READMEs (German, Italian, Japanese, Chinese) are upstream's own. The fork adds this page, [SETUP.md](SETUP.md), the setup scripts in [polar/](polar/), the Korean voice module in [polar/voice/](polar/voice/), the pages in [docs/polar/](docs/polar/), the examples in [examples/polar/](examples/polar/), the sixteen extra skills in [skills/](#skills) and the reference picture below. [SYNC-1116.md](SYNC-1116.md) records the full 57-commit review and staged delivery.
 
 ## Set up your assistant
 
@@ -33,6 +33,10 @@ curl -fsSL https://raw.githubusercontent.com/ashmoonori-afk/polar-not-superagent
 ```
 
 Model roles, per-model context compaction, how omo builds each model's prompt, and the token-saving rules: [docs/polar/models-and-context.md](docs/polar/models-and-context.md).
+
+## Talk to your assistant in Korean
+
+[polar/voice/](polar/voice/) gives the assistant a Korean voice that runs on your own computer, free and offline after the first model download. Press Enter and talk: local Whisper writes down what you said, the assistant's session receives it as a message, a short pre-recorded filler ("음..", "잠시만요", "아하..", "그러니까..") covers the wait, and Supertonic 3 reads the answer aloud sentence by sentence. Talk over an answer and it stops and listens. Setup, how it plugs into the session and measured latency: [docs/polar/voice.md](docs/polar/voice.md).
 
 ## Skills
 
