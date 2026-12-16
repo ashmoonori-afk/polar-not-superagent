@@ -44,6 +44,7 @@ launchd restarts it if it stops. The first start asks once for microphone access
 | `--tasks` | `--send` | api brain: command that hands a hard task to the lead |
 | `--reply-via` | none | prefix the agent needs to run `reply.sh` on this machine from another, e.g. `hc exec --on <this machine>` |
 | `--lead` | `the lead agent` | api brain: the lead's name as it is spoken ("리드에게 넘겼어요") |
+| `--persona` | none | api brain: a text file saying who it is and how it talks, added to its instructions |
 | `--api-model` | the probe's pick | api brain: `provider/model` to use instead, with `--api-url` (its chat completions endpoint) and `--api-key` (login Keychain item holding its key, `service/account`) |
 | `--input`, `--output` | system default | microphone and speaker, by name or index (`uv run python -m sounddevice` lists them) |
 | `--voice` | `F3` | Supertonic voice, `M1`-`M5` or `F1`-`F5` |
@@ -53,7 +54,7 @@ If Supertonic cannot load, answers are spoken with macOS `say -v Yuna` and the l
 
 ## Who answers
 
-**`api`**: a fast chat model answers small talk, the time, quick facts and advice itself, in one request with reasoning off (about 0.2 s on DeepSeek ultrafast). Anything that needs code, research, current information, booking, several steps, files, accounts, money, passwords, company matters or sending something to someone, it does not do: it hands the whole request to the lead with `--tasks`, says it passed it on, and the loop adds the expected finish time out loud ("오후 3시 10분쯤 끝날 것 같아요."). The lead gets:
+**`api`**: a fast chat model answers small talk, the date and time, simple math, advice and facts that do not change, in one streamed request with reasoning off. Its answer is spoken sentence by sentence as it streams in, so the first sentence plays before the model has finished. It gets the current date and time, the last six turns of the conversation, and, with `--persona`, a short text file saying who it is and how it talks. It never guesses what needs fresh or exact facts (news, weather, prices, schedules, opening hours) and never does real work (code, research, booking, several steps, files, accounts, money, passwords, company matters, sending something to someone): it says the part it can answer now, says it is passing the rest on, and ends its answer with a `TASK <minutes> | <request>` line. That line is not spoken: the loop hands the request to the lead with `--tasks` and says the expected finish time ("오후 3시 10분쯤 끝날 것 같아요."). The lead gets:
 
 ```text
 VOICE-TASK 3fa2c1: 다음 주 금요일 오사카 항공권 중 가장 싼 것을 찾아 정리하기
