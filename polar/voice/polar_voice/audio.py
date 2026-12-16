@@ -42,16 +42,24 @@ class Endpointer:
 
 
 class BargeIn:
-    """Fires when sound stays above `threshold` for `hold_s` while an answer plays: a click or a cough is shorter."""
+    """Fires when the owner talks over an answer: `hold_s` of sound (a click or a cough is shorter) above `threshold`
+    plus the answer's own echo. The echo is learned per answer as the loudest microphone/speaker ratio over its first
+    `learn_s` of sound, while the owner is still listening; with headphones it stays near 0."""
 
-    def __init__(self, threshold: float, hold_s: float = 0.2) -> None:
+    def __init__(self, threshold: float, hold_s: float = 0.2, learn_s: float = 0.5) -> None:
         self.threshold = threshold
         self.onset: float | None = None
+        self.echo = 0.0
         self._need = round(hold_s / FRAME_S)
+        self._learn = round(learn_s / FRAME_S)
         self._run = 0
 
-    def feed(self, loudness: float, stamp: float) -> bool:
-        if loudness <= self.threshold:
+    def feed(self, loudness: float, stamp: float, speaker: float = 0.0) -> bool:
+        if speaker > 1.0 and self._learn > 0:
+            self._learn -= 1
+            self.echo = max(self.echo, loudness / speaker)
+            return False
+        if loudness <= self.threshold + 2.0 * self.echo * speaker:
             self._run = 0
             return False
         if self._run == 0:
@@ -107,8 +115,14 @@ class Player:
         self._block = block
         self._device = device
         self._clips: deque[list[Any]] = deque()
+        self._levels: deque[float] = deque(maxlen=10)  # about the last 0.1 s, to cover the echo's round trip
         self._lock = threading.Lock()
         self._stream: sd.OutputStream | None = None
+
+    @property
+    def level(self) -> float:
+        """How loud the speaker has just been, on the microphone's int16 scale."""
+        return max(self._levels, default=0.0)
 
     def __enter__(self) -> Player:
         self._stream = sd.OutputStream(
@@ -152,3 +166,4 @@ class Player:
                     self._clips.popleft()
             if not self._clips:
                 self.idle.set()
+        self._levels.append(float(np.sqrt(np.mean(out**2))) * 32768.0)

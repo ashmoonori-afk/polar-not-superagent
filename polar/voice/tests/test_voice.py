@@ -108,14 +108,15 @@ class Speaking(unittest.TestCase):
         gate = threading.Event()
         synthesized: list[str] = []
 
-        def synthesize(s: str) -> np.ndarray:
+        def synthesize(s: str, fast: bool = False) -> np.ndarray:
             synthesized.append(s)
             if len(synthesized) > 1:
                 gate.wait(5)  # the second sentence is still being made when the owner talks
             return np.ones(44100, np.float32)
 
         mic = FakeMic([0] * 5 + [3000] * 15, player)
-        interrupted = speak("첫 번째 문장입니다. 두 번째 문장입니다.", synthesize, player, mic, BargeIn(500, hold_s=0.2))
+        barge = BargeIn(500, hold_s=0.2, learn_s=0.0)
+        interrupted = speak("첫 번째 문장입니다. 두 번째 문장입니다.", synthesize, player, mic, barge)
         gate.set()
         self.assertIsNotNone(interrupted)
         self.assertEqual(len(interrupted or []), 15)
@@ -125,30 +126,42 @@ class Speaking(unittest.TestCase):
     def test_answer_plays_to_the_end_without_interruption(self) -> None:
         player = Player(rate=44100)
         mic = FakeMic([0] * 400, player)
-        result = speak("짧은 답이에요. 두 번째 문장이에요.", lambda s: np.ones(4410, np.float32), player, mic, BargeIn(500))
+        result = speak("짧은 답이에요. 두 번째 문장이에요.", lambda s, fast=False: np.ones(4410, np.float32), player, mic, BargeIn(500))
         self.assertIsNone(result)
         self.assertEqual(set(player.started), {"s0", "s1"})
 
 
 class BridgeRoundTrip(unittest.TestCase):
-    def test_agent_reply_through_reply_sh_comes_back_as_the_answer(self) -> None:
+    def test_agent_runs_the_reply_command_it_was_given_and_the_answer_comes_back(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             agent = Path(tmp) / "agent.py"
-            # A stand-in agent: reads the turn id from the message and answers through reply.sh, as the prompt asks.
+            # A stand-in agent: runs the reply command the message gives it, as an agent on another machine would.
             agent.write_text(
-                "import re, subprocess, sys\n"
-                "turn = re.match(r'\\[voice ([0-9a-f]+)\\]', sys.argv[1]).group(1)\n"
-                f"subprocess.run([{str(REPLY_SH)!r}, turn, '네, 들었어요.'], check=True)\n"
+                "import re, shlex, subprocess, sys\n"
+                "cmd = re.search(r\"Then run (.+) '<your answer>'\", sys.argv[1]).group(1)\n"
+                "subprocess.run([*shlex.split(cmd), '네, 들었어요.'], check=True)\n"
             )
-            env_dir = Path(tmp) / "spool"
-            bridge = Bridge([sys.executable, str(agent)], env_dir, timeout_s=10)
-            with unittest.mock.patch.dict("os.environ", {"POLAR_VOICE_DIR": str(env_dir)}):
-                self.assertEqual(bridge.ask("안녕"), "네, 들었어요.")
-            self.assertEqual(list(env_dir.iterdir()), [])
+            spool = Path(tmp) / "spool"
+            bridge = Bridge([sys.executable, str(agent)], spool, reply_via=["env"])
+            with unittest.mock.patch.dict("os.environ", {"POLAR_VOICE_DIR": str(spool)}):
+                turn = bridge.send("VOICE", "안녕", "Voice turn.")
+                self.assertEqual(bridge.wait(turn, 10), "네, 들었어요.")
+            self.assertEqual(list(spool.iterdir()), [])
 
     def test_no_reply_times_out(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            self.assertIsNone(Bridge(["true"], Path(tmp), timeout_s=0.1).ask("안녕"))
+            bridge = Bridge(["true"], Path(tmp))
+            self.assertIsNone(bridge.wait(bridge.send("VOICE", "안녕", "Voice turn."), 0.1))
+
+    def test_handed_off_answers_are_picked_up_once(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            bridge = Bridge(["true"], Path(tmp))
+            first = bridge.send("VOICE-TASK", "항공권 찾기", "Task.")
+            second = bridge.send("VOICE-TASK", "파일 정리", "Task.")
+            (Path(tmp) / f"reply-{second}.txt").write_text("정리 끝났어요.\n", encoding="utf-8")
+            self.assertEqual(bridge.arrived(), ["정리 끝났어요."])
+            self.assertEqual(bridge.arrived(), [])
+            self.assertEqual(bridge.pending, {first})
 
     def test_reply_sh_refuses_a_turn_id_that_is_a_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

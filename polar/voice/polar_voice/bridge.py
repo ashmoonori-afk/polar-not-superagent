@@ -1,4 +1,4 @@
-"""Hand one heard sentence to the agent session and wait for the answer it sends back through reply.sh."""
+"""Send a request to an agent session and pick up the answer it hands back through reply.sh."""
 
 from __future__ import annotations
 
@@ -17,28 +17,43 @@ def spool_dir() -> Path:
 
 
 class Bridge:
-    """`send` is the command that types a message into the agent session, e.g. `dori send lead --text`."""
+    """`send` types a message into the session (`dori send lead --text`, `hc send <session>`). The agent answers by
+    running reply.sh on this machine; `reply_via` is the prefix it needs from another one (`hc exec --on <machine>`)."""
 
-    def __init__(self, send: list[str], spool: Path, timeout_s: float = 180.0) -> None:
+    def __init__(self, send: list[str], spool: Path, reply_via: list[str] | None = None) -> None:
         self._send = send
         self._spool = spool
-        self._timeout_s = timeout_s
+        self._reply_via = reply_via or []
+        self.pending: set[str] = set()
 
-    def ask(self, heard: str) -> str | None:
-        """The agent's spoken answer to `heard`, or None when it does not answer within the timeout."""
+    def send(self, kind: str, request: str, how: str) -> str:
+        """Delivers `KIND <turn>: request` with the reply command; returns the turn id."""
         turn = secrets.token_hex(3)
-        answer = self._spool / f"reply-{turn}.txt"
-        message = (
-            f"[voice {turn}] {heard}\n"
-            "(Voice turn: answer in a few short spoken Korean sentences, no markdown, lists or links, "
-            f"then run {shlex.quote(str(REPLY_SH))} {turn} '<your answer>' so it is read aloud.)"
-        )
+        reply = shlex.join([*self._reply_via, str(REPLY_SH), turn])
+        message = f"{kind} {turn}: {request}\n({how} Then run {reply} '<your answer>' so it is read aloud.)"
         subprocess.run([*self._send, message], check=True, capture_output=True, timeout=30)
-        deadline = time.monotonic() + self._timeout_s
+        self.pending.add(turn)
+        return turn
+
+    def take(self, turn: str) -> str | None:
+        answer = self._spool / f"reply-{turn}.txt"
+        if not answer.exists():
+            return None
+        text = answer.read_text(encoding="utf-8").strip()
+        answer.unlink()
+        self.pending.discard(turn)
+        return text
+
+    def wait(self, turn: str, timeout_s: float) -> str | None:
+        """The answer to `turn`, or None when none comes within `timeout_s`."""
+        deadline = time.monotonic() + timeout_s
         while time.monotonic() < deadline:
-            if answer.exists():
-                text = answer.read_text(encoding="utf-8").strip()
-                answer.unlink()
+            text = self.take(turn)
+            if text is not None:
                 return text
             time.sleep(0.05)
         return None
+
+    def arrived(self) -> list[str]:
+        """Answers that came in for turns nobody is waiting on (handed-off tasks)."""
+        return [text for turn in sorted(self.pending) if (text := self.take(turn)) is not None]
