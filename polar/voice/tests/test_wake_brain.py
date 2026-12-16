@@ -53,6 +53,12 @@ class BrainReply(unittest.TestCase):
         self.assertEqual(split_task("세 시예요."), ("세 시예요.", None, 0))
         self.assertEqual(split_task("넘길게요.\nTASK soon"), ("넘길게요.", None, 0))
 
+    def test_a_task_written_mid_line_without_the_bar_is_still_the_hand_off(self) -> None:
+        self.assertEqual(
+            split_task("날씨는 제가 몰라요. 폴라한테 넘길게요. TASK 2 지금 서울 날씨를 확인해서 알려 주세요"),
+            ("날씨는 제가 몰라요. 폴라한테 넘길게요.", "지금 서울 날씨를 확인해서 알려 주세요", 2),
+        )
+
     def test_finish_time_in_spoken_korean(self) -> None:
         self.assertEqual(eta_phrase(datetime(2026, 12, 16, 14, 5)), "오후 2시 5분쯤")
         self.assertEqual(eta_phrase(datetime(2026, 12, 16, 9, 0)), "오전 9시쯤")

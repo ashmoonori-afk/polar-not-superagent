@@ -29,8 +29,9 @@ TASK <minutes> | <the whole request, restated so {lead} can act on it>
 Hand off only what {owner} actually asked for. Do not offer extra work or hand off an offer he has not accepted;
 if a casual question has a good general answer, just give it."""
 
-_TASK = re.compile(r"(?:^|\n)[ \t]*TASK\b")
-_TASK_LINE = re.compile(r"(?:^|\n)[ \t]*TASK[ \t]+(\d+)[ \t]*\|[ \t]*(.+?)\s*$", re.S)
+# The model is asked for its own line, but also writes it mid-line and without the bar: TASK anywhere ends the speech.
+_TASK = re.compile(r"TASK\b")
+_TASK_LINE = re.compile(r"TASK\s+(\d+)\s*\|?\s*(.+?)\s*$", re.S)
 
 
 def keychain(item: str) -> str:
