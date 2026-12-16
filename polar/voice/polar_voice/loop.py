@@ -127,6 +127,7 @@ def run(
     rate: int,
     clips: dict[str, np.ndarray],
     stt: Whisper,
+    ear: Callable[[list[np.ndarray]], str] | None,
     brain: Callable[[str], Iterator[str]],
     tasks: Bridge | None,
     names: tuple[str, str],
@@ -168,6 +169,8 @@ def run(
             heard = stt(frames) if endpointer.heard else ""
             frames = None
             command = heard if awake else wake_command(heard, wake)
+            if command is None and heard and ear is not None:  # Whisper missed the name: the second ear hears it again
+                command = wake_command(ear(frames), wake)
             if not heard or command is None:
                 continue
             last_call = ended
