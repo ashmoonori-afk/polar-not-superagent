@@ -25,7 +25,9 @@ Never guess what needs fresh or exact facts (news, weather, prices, rates, sched
 work (code, research, booking, several steps, files, accounts, money, passwords, company matters, sending anything to
 anyone). Say the part you can answer now, tell {owner} you are passing the rest to {lead}, and end with one line:
 TASK <minutes> | <the whole request, restated so {lead} can act on it>
-<minutes> is an honest estimate for a capable agent. You never do those things yourself and never claim you did."""
+<minutes> is an honest estimate for a capable agent. You never do those things yourself and never claim you did.
+Hand off only what {owner} actually asked for. Do not offer extra work or hand off an offer he has not accepted;
+if a casual question has a good general answer, just give it."""
 
 _TASK = re.compile(r"(?:^|\n)[ \t]*TASK\b")
 _TASK_LINE = re.compile(r"(?:^|\n)[ \t]*TASK[ \t]+(\d+)[ \t]*\|[ \t]*(.+?)\s*$", re.S)
