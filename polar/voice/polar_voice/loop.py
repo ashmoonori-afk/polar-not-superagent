@@ -144,6 +144,7 @@ def answer(
     arrived: Callable[[], None],
     handoff: Handoff,
     note: str = "",
+    noted: Callable[[str], None] = lambda _note: None,
 ) -> Iterator[str]:
     """The brain's sentences, then, when it handed the request to the lead, the finish time and its one question.
     The brain runs in its own thread, so the task leaves the moment the text is complete, not after it is spoken."""
@@ -168,6 +169,7 @@ def answer(
                     return
                 handoff.sent_at, handoff.question = time.monotonic(), question
                 print(f"TASK sent {handoff.turn}, eta {at:%H:%M}, question: {question or '-'}", flush=True)
+                noted(f"넘김 · {at:%H:%M} 완료 예정")
                 lines.put(f"{eta_phrase(at)} 끝날 것 같아요.")
                 if question:
                     lines.put(question)
@@ -273,7 +275,9 @@ def run(
                     filler.cancel()
 
             handoff = Handoff()
-            frames = say(answer(brain, command, tasks, owner, arrived, handoff, task_note))
+            frames = say(
+                answer(brain, command, tasks, owner, arrived, handoff, task_note, lambda n: hud.show("speaking", note=n))
+            )
             if handoff.question and frames is None:
                 frames, asking = [], handoff.turn  # listen for his answer without the wake word
             if asking:
