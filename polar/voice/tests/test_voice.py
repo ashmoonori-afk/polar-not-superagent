@@ -159,9 +159,9 @@ class BridgeRoundTrip(unittest.TestCase):
             first = bridge.send("VOICE-TASK", "항공권 찾기", "Task.")
             second = bridge.send("VOICE-TASK", "파일 정리", "Task.")
             (Path(tmp) / f"reply-{second}.txt").write_text("정리 끝났어요.\n", encoding="utf-8")
-            self.assertEqual(bridge.arrived(), ["정리 끝났어요."])
+            self.assertEqual(bridge.arrived(), [("정리 끝났어요.", False)])
             self.assertEqual(bridge.arrived(), [])
-            self.assertEqual(bridge.pending, {first})
+            self.assertEqual(set(bridge.pending), {first})
 
     def test_reply_sh_refuses_a_turn_id_that_is_a_path(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

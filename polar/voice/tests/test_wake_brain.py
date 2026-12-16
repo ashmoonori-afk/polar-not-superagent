@@ -70,17 +70,17 @@ class BrainReply(unittest.TestCase):
     def test_a_closing_task_line_is_the_hand_off(self) -> None:
         self.assertEqual(
             split_task("리드에게 넘길게요.\nTASK 30 | 다음 주 오사카 항공권 찾기\n"),
-            ("리드에게 넘길게요.", "다음 주 오사카 항공권 찾기", 30),
+            ("리드에게 넘길게요.", "다음 주 오사카 항공권 찾기", 30, ""),
         )
 
     def test_an_answer_without_one_and_a_broken_one_are_only_spoken(self) -> None:
-        self.assertEqual(split_task("세 시예요."), ("세 시예요.", None, 0))
-        self.assertEqual(split_task("넘길게요.\nTASK soon"), ("넘길게요.", None, 0))
+        self.assertEqual(split_task("세 시예요."), ("세 시예요.", None, 0, ""))
+        self.assertEqual(split_task("넘길게요.\nTASK soon"), ("넘길게요.", None, 0, ""))
 
     def test_a_task_written_mid_line_without_the_bar_is_still_the_hand_off(self) -> None:
         self.assertEqual(
             split_task("날씨는 제가 몰라요. 폴라한테 넘길게요. TASK 2 지금 서울 날씨를 확인해서 알려 주세요"),
-            ("날씨는 제가 몰라요. 폴라한테 넘길게요.", "지금 서울 날씨를 확인해서 알려 주세요", 2),
+            ("날씨는 제가 몰라요. 폴라한테 넘길게요.", "지금 서울 날씨를 확인해서 알려 주세요", 2, ""),
         )
 
     def test_finish_time_in_spoken_korean(self) -> None:
