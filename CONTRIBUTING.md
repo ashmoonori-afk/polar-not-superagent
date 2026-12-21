@@ -8,6 +8,8 @@ This is a modified fork. [CLA.md](CLA.md) records the upstream project's agreeme
 
 ## Run the gates
 
+Use Bun 1.5.0 or newer and Node.js `^20.19.0 || >=22.12.0` for the development tools.
+
 ```sh
 bun install --frozen-lockfile
 (cd skills/dori-mode/scripts && bun install --frozen-lockfile)

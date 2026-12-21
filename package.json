@@ -4,7 +4,7 @@
   "description": "A proactive multi-session coding-agent harness in ~1,600 lines, running on herdr + omo.",
   "type": "module",
   "license": "SUL-1.0",
-  "packageManager": "bun@1.4.5",
+  "packageManager": "bun@1.5.0",
   "bin": {
     "dori": "src/cli.ts"
   },
@@ -22,13 +22,13 @@
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.8",
-    "@types/bun": "^1.4.5",
-    "knip": "^6.47.0",
+    "@types/bun": "^1.5.0",
+    "knip": "^6.56.2",
     "oxc-parser": "0.159.0",
     "oxlint": "1.94.0",
-    "typescript": "^7.0.2"
+    "typescript": "^7.1.2"
   },
   "engines": {
-    "bun": ">=1.4.5"
+    "bun": ">=1.5.0"
   }
 }
