@@ -2,7 +2,7 @@
 
 Polar's fork of [sisyphuslabs/dori-superagent](https://github.com/sisyphuslabs/dori-superagent): not a new superagent, but a record of how one working agent harness uses Dori.
 
-This is a modified fork of upstream at `91de5e8`. The upstream README is preserved as [UPSTREAM-README.md](UPSTREAM-README.md), and the translated READMEs (German, Italian, Japanese, Chinese) are upstream's own. The fork adds this page, [SETUP.md](SETUP.md), the setup scripts in [polar/](polar/), the Korean voice module in [polar/voice/](polar/voice/), the pages in [docs/polar/](docs/polar/), the examples in [examples/polar/](examples/polar/), the sixteen extra skills in [skills/](#skills) and the reference picture below. [SYNC-1116.md](SYNC-1116.md) records the full 57-commit review and staged delivery.
+This is a modified fork of upstream at `b215020`. The upstream README is preserved as [UPSTREAM-README.md](UPSTREAM-README.md), and the translated READMEs (German, Italian, Japanese, Chinese) are upstream's own. The fork adds this page, [SETUP.md](SETUP.md), the setup scripts in [polar/](polar/), the Korean voice module in [polar/voice/](polar/voice/), the pages in [docs/polar/](docs/polar/), the examples in [examples/polar/](examples/polar/), the sixteen extra skills in [skills/](#skills) and the reference picture below. [SYNC-1116.md](SYNC-1116.md) records the full 57-commit review and staged delivery.
 
 ## Set up your assistant
 
@@ -129,6 +129,7 @@ These parts are ours and run around the Dori loop.
 - 2026-11-24 sync: upstream through `395149b` (Bun 1.4.5 and dependency updates), recorded in [SYNC-1124.md](SYNC-1124.md).
 - 2026-11-26 sync: upstream through `3e29270` (input checks on start, up, ready and backlog, hc delivery fixes, stricter review and merge gates, inbox drop, stuck-lane alerts, dynamic heavy slots, and the opt-in omo-host lane runtime), recorded in [SYNC-1126.md](SYNC-1126.md).
 - 2026-12-16 sync: upstream through `91de5e8` (the Placement line on briefs, QA brief rules, Slack replies from other agents, the real-machine build pass and handoff, READY refused while a lead message is unread, and the read-only review checkout); upstream's InstaBox CI runners are left out. Recorded in [SYNC-1216.md](SYNC-1216.md).
+- 2026-12-21 sync: upstream through `b215020` (Slack DMs and mentions in their own inbound stream, Bun 1.5.0 and dependency updates, the single worklog item recheck, and the opt-in pull-context lead profile with delivery-linked notes); upstream's move from Biome to Bun's built-in lint and format is left out. Recorded in [SYNC-1221.md](SYNC-1221.md).
 - Since 2026-11-05 we read new upstream commits every evening and compare the useful ones with the tables above.
 - We have not contributed anything to the upstream repository yet.
 

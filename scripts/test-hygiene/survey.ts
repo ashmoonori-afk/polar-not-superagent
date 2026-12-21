@@ -19,7 +19,8 @@ function isDisable(value: string): boolean {
 
 function command(root: string, args: string[], accepted: readonly number[] = [0]): string {
   const result = Bun.spawnSync(args, { cwd: root, stdout: "pipe", stderr: "pipe" });
-  if (!accepted.includes(result.exitCode)) {
+  // A process killed by a signal has no exit code; that is a failure too.
+  if (result.exitCode === null || !accepted.includes(result.exitCode)) {
     throw new Error(`${args[0]} exited ${result.exitCode}:\n${result.stderr.toString() || result.stdout.toString()}`);
   }
   return result.stdout.toString();
