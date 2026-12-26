@@ -8,8 +8,8 @@ limit. Afterwards the gateway answered, the tunnel answered with a new URL,
 minutes nothing reached the other side.
 
 The cause: the two mailbox terminals had been started with the terminal
-host's "keep" option, so they survived the restart, but as plain shells, not
-as the mailbox program. The gateway writes a message by typing it into the
+host's "keep" option. After the restart both were there again, but each ran an
+ordinary bash instead of the mailbox program. The gateway writes a message by typing it into the
 terminal. Each line was typed into bash, failed with a syntax error and was
 gone. The logs had no new lines; `/api/messages` returned nothing new. Six
 lines were lost in both directions, among them a call result and a change
@@ -112,4 +112,4 @@ Never restart a shared host just to test this. Restart only the units.
 On the host, as the gateway user: `node server/server.mjs revoke AGENT`,
 then `issue-token AGENT`, and store the new token straight into the secret
 store (macOS: `security add-generic-password ... -w` read from a prompt, not
-from the command line). Hand it to the agent privately, as at setup.
+from the command line). It reaches the agent the same private way as at setup.

@@ -24,7 +24,8 @@ if ! ps -A -o args= | GUARD_BOX=$box awk '{ n = split($0, w, " ") }
   exit 3
 fi
 
-before=$( [ -f "$log" ] && wc -l < "$log" || echo 0 )
+before=0
+if [ -f "$log" ]; then before=$(wc -l < "$log"); fi
 "$hc" send "$box" "$text" || exit 4
 
 for _ in $(seq "${BOX_GUARD_TRIES:-50}"); do

@@ -55,7 +55,7 @@ same four endpoints works with the rest of this skill.
 
 ## Setup, step by step
 
-Do the steps in order; each ends with a check that must pass.
+Every step closes with a check. Fix a failing one before moving on.
 
 1. **Pick the host.** An always-on Linux box or WSL you control, with a few
    hundred MB free. Run the gateway as its own system user with its own
@@ -63,8 +63,8 @@ Do the steps in order; each ends with a check that must pass.
    user lingering so its units start without a login.
    Check: the user's units list as enabled and `loginctl show-user` says
    `Linger=yes`.
-2. **Start the gateway** on `127.0.0.1` only (the reference listens on 8787)
-   as a user service.
+2. **Start the gateway** as a user service, bound to loopback (the reference
+   uses port 8787).
    Check: `curl -s 127.0.0.1:8787/healthz` prints `{"ok":true}`.
 3. **Create the pair and register the agent.**
    `scripts/add-mailbox.sh AGENT` in the reference creates both terminals and
@@ -154,10 +154,10 @@ prompt gives the agent the same rules.
 
 Put this in the onboarding prompt and follow it on the lead side too.
 
-- One message is one line, at most 4000 characters (the gateway flattens
-  newlines). Longer content: split into numbered lines `[1/3] ...`,
-  `[2/3] ...`, sent in order; the reader joins them. `link.mjs send` splits
-  automatically.
+- A message has to fit on a single line of up to 4000 characters; the gateway
+  turns line breaks into spaces. Longer content: split into numbered lines
+  `[1/3] ...`, `[2/3] ...`, sent in order; the reader joins them.
+  `link.mjs send` splits automatically.
 - Every lead message starts with an id, `#3f9a1c2e ...` (`link.mjs send`
   adds it). The agent starts its answers with the same id and never acts
   twice on one id.
@@ -169,17 +169,17 @@ Put this in the onboarding prompt and follow it on the lead side too.
 - The agent resends a failed answer unchanged, so the same answer line can
   reach the lead twice: it is one answer, not two results.
 - The agent answers each instruction with:
-  - `ack <short summary>` when it picks it up,
-  - `done <result>` when finished,
-  - `blocked <exact reason and what it needs>` when it cannot,
-  - `question: <one line>` when it needs a decision.
+  - `ack <what it will do>` as soon as it takes the task on,
+  - `done <outcome>` once the task is complete,
+  - `blocked <cause, and what would unblock it>` if it is stuck,
+  - `question: <the choice to make>` if someone else has to decide.
 - A line written on someone else's behalf starts with a tag:
   `[requester] ...` (for example a second lead session relaying through the
   first). The agent echoes the tag in its answer, so the reply goes back to
   whoever asked.
 - Every instruction says what, by when, and what to send back.
-- The agent reads every line newer than its cursor, oldest first, and
-  answers each one. Quiet is not consent: an instruction with no `ack` after
+- The agent works through the lines past its cursor in the order they were
+  written and leaves none unanswered. Quiet is not consent: an instruction with no `ack` after
   two wake intervals is a problem to look into.
 
 ## Recovery
@@ -222,9 +222,10 @@ Restart and outage steps: [references/restart.md](references/restart.md).
   another private channel the human named there, never through the mailbox.
 - **Verify results at the source** (the site, the calendar, the booking page)
   before reporting them done.
-- **Never put secrets or personal data in the mailbox:** no tokens,
+- **Keep secrets and personal data out of the mailbox:** no tokens,
   passwords, card numbers, ID numbers, private addresses or health details.
-  The logs are plain text on the host.
+  The box logs are unencrypted, so anyone with access to the gateway host can
+  read them.
 - Record the human's standing permissions next to the agent's notes in
   [references/agent-notes.md](references/agent-notes.md), with the date and the
   human's own words.
@@ -258,7 +259,28 @@ Why and how: [references/restart.md](references/restart.md).
 ## Source
 
 Written for this repository from a working link built on
-[changeroa/agent-mailbox](https://github.com/changeroa/agent-mailbox) (MIT,
-reviewed at `43f5a0b`). No code or text from that project is included; the
-endpoints `scripts/link.mjs` calls are its REST API. Thanks to its author for
-the mailbox gateway this skill is built around.
+[changeroa/agent-mailbox](https://github.com/changeroa/agent-mailbox), which
+is MIT licensed (Copyright (c) 2026 changeroa,
+[license](https://github.com/changeroa/agent-mailbox/blob/43f5a0b3a838efef277bca427258bb11d9e437f9/LICENSE)).
+Compared with it at revision `43f5a0b`.
+
+What follows agent-mailbox:
+
+- The gateway interface: the REST endpoints and their limits, the
+  `inbox-AGENT` / `outbox-AGENT` pair, the box log format, and its commands
+  and `MBX_HC` / `MBX_BASE` settings.
+- The message protocol, from its
+  [onboarding guide for agents](https://github.com/changeroa/agent-mailbox/blob/43f5a0b3a838efef277bca427258bb11d9e437f9/docs/ONBOARDING_FOR_AGENTS.md):
+  the words `ack`, `done`, `blocked` and `question:`, the lines
+  `ack connected` and `done wake: ...`, one message per line, numbered parts,
+  answering in order, a single retry and no secrets in the mailbox.
+- The order of the onboarding prompt: connect, `whoami`, first read,
+  `ack connected`, wake schedule, protocol. This is the order of that guide;
+  its steps and rules are reworded here, not quoted.
+
+What was added here and has no counterpart there: the lead-side client
+`scripts/link.mjs`, the delivery check `scripts/box-guard.sh`, the tests of
+both, message ids and resend rules, the URL board and recovery steps, the
+rule that only the human approves, the restart-safe boxes unit and the
+per-agent notes. No file or block of code is copied from agent-mailbox.
+Thanks to its author for the mailbox gateway this skill is built around.

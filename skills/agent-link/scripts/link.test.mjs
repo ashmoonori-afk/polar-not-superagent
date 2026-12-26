@@ -46,8 +46,11 @@ describe("split", () => {
   });
 });
 
-// A stand-in for the pinned reference gateway's REST surface: the token picks the box it reads,
-// since= is strictly newer, and a read returns only the newest min(limit, 200) matches.
+const READ_CAP = 200;
+
+// A stand-in with the REST behaviour of the pinned reference gateway: the token picks the box it
+// reads, since= is strictly newer, and a read drops all but the newest lines (50 unless limit=
+// says otherwise, never more than READ_CAP).
 function gateway() {
   const g = { boxes: { "outbox-a": [], "inbox-a": [] }, fail: null, seen: [], sent: [] };
   const reads = { "lead-token": "outbox-a", "agent-token": "inbox-a" };
@@ -55,25 +58,25 @@ function gateway() {
     hostname: "127.0.0.1",
     port: 0,
     async fetch(req) {
-      const u = new URL(req.url);
-      g.seen.push({ path: u.pathname, auth: req.headers.get("authorization") });
+      const { pathname, searchParams: query } = new URL(req.url);
+      g.seen.push({ path: pathname, auth: req.headers.get("authorization") });
       if (g.fail) return new Response(g.fail.body, { status: g.fail.status, headers: g.fail.headers });
-      if (u.pathname === "/healthz") return Response.json({ ok: true });
+      if (pathname === "/healthz") return Response.json({ ok: true });
       const box = reads[(req.headers.get("authorization") ?? "").replace(/^Bearer /, "")];
-      if (!box) return Response.json({ error: "invalid_token" }, { status: 401 });
-      if (u.pathname === "/api/whoami") return Response.json({ agent: box });
-      if (u.pathname === "/api/messages") {
-        const since = u.searchParams.get("since");
-        const limit = Number(u.searchParams.get("limit") || 50);
-        const out = g.boxes[box].filter((m) => !since || m.ts > since);
-        return Response.json({ messages: out.slice(-Math.min(Math.max(1, limit | 0), 200)) });
+      if (!box) return new Response(null, { status: 401 });
+      if (pathname === "/api/whoami") return Response.json({ agent: box });
+      if (pathname === "/api/messages") {
+        const newer = g.boxes[box].filter(({ ts }) => ts > (query.get("since") ?? ""));
+        const wanted = Number(query.get("limit") ?? 50);
+        const dropped = Math.max(0, newer.length - Math.min(wanted, READ_CAP));
+        return Response.json({ messages: newer.slice(dropped) });
       }
-      if (u.pathname === "/api/send") {
+      if (pathname === "/api/send") {
         const { text } = await req.json();
         g.sent.push(text);
         return Response.json({ sent: text });
       }
-      return Response.json({ error: "not found" }, { status: 404 });
+      return new Response(null, { status: 404 });
     },
   });
   g.origin = `http://127.0.0.1:${g.server.port}`;

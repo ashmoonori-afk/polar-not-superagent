@@ -33,7 +33,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const MAX_TEXT = 4000;
+const LINE_LIMIT = 4000;
 const READ_LIMIT = 200;
 const env = process.env;
 const tag = env.MBX_TAG || "MBX";
@@ -94,12 +94,12 @@ async function api(p, init = {}, auth = true) {
   }
 }
 
-// Splits text into lines of at most MAX_TEXT chars, each starting with head (the "#ID " of the
+// Splits text into lines of at most LINE_LIMIT chars, each starting with head (the "#ID " of the
 // message) and numbered "[n/m] " when more than one.
 export function split(text, head = "") {
   const flat = text.replace(/\s*\n\s*/g, " ").trim();
-  if (head.length + flat.length <= MAX_TEXT) return [head + flat];
-  const room = MAX_TEXT - head.length - 12;
+  if (head.length + flat.length <= LINE_LIMIT) return [head + flat];
+  const room = LINE_LIMIT - head.length - 12;
   const parts = [];
   for (let i = 0; i < flat.length; i += room) parts.push(flat.slice(i, i + room));
   return parts.map((p, i) => `${head}[${i + 1}/${parts.length}] ${p}`);

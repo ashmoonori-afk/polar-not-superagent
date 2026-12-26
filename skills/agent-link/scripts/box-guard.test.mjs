@@ -14,15 +14,24 @@ function startBox(name) {
   boxes.push(p);
 }
 
-// A stand-in terminal host. "records" appends the line the way a mailbox box logs it;
-// "drops" accepts the text and records nothing, as a plain shell in the box's place would.
+// What the stand-in terminal host does with a line: "records" logs it as a mailbox box would,
+// "drops" loses it, as a plain shell in the box's place would.
+const ON_LINE = {
+  records: 'echo "2026-03-09T14:05:00Z $3" >> "$MAILBOX_DIR/$2.log"',
+  drops: "exit 0",
+};
+
+// The host also leaves its arguments, one per line, in a file that hostCall() reads.
 function fakeHost(mode) {
   const file = path.join(dir, `hc-${mode}`);
-  const record = mode === "records" ? `printf '%s %s\\n' 2026-01-01T00:00:00Z "$3" >> "$MAILBOX_DIR/$2.log"` : ":";
-  fs.writeFileSync(file, `#!/bin/sh\n[ "$1" = send ] || exit 9\ntouch "$MAILBOX_DIR/host-called"\n${record}\n`, {
-    mode: 0o755,
-  });
+  const script = ["#!/bin/sh", `printf '%s\\n' "$@" > "$MAILBOX_DIR/host-call"`, ON_LINE[mode]];
+  fs.writeFileSync(file, script.join("\n"), { mode: 0o755 });
   return file;
+}
+
+function hostCall() {
+  const file = path.join(dir, "mailbox", "host-call");
+  return fs.existsSync(file) ? fs.readFileSync(file, "utf8").trim().split("\n") : null;
 }
 
 async function guard(host, box, text) {
@@ -49,16 +58,17 @@ afterEach(async () => {
 test("refuses to deliver when the target box is not running the mailbox program", async () => {
   startBox("outbox-a");
   expect(await guard(fakeHost("records"), "inbox-a", "ping 1")).not.toBe(0);
-  expect(fs.existsSync(path.join(dir, "mailbox", "host-called"))).toBe(false);
+  expect(hostCall()).toBeNull();
 });
 
 test("succeeds only once the line is in the box log", async () => {
   startBox("inbox-a");
   expect(await guard(fakeHost("records"), "inbox-a", "ping 2")).toBe(0);
+  expect(hostCall()).toEqual(["send", "inbox-a", "ping 2"]);
 });
 
 test("fails when the text was accepted but never recorded", async () => {
   startBox("inbox-a");
   expect(await guard(fakeHost("drops"), "inbox-a", "ping 3")).not.toBe(0);
-  expect(fs.existsSync(path.join(dir, "mailbox", "host-called"))).toBe(true);
+  expect(hostCall()).toEqual(["send", "inbox-a", "ping 3"]);
 });
